@@ -25,12 +25,15 @@ jobs:
         with:
           go-version: 'stable'
 
-      - name: Android SDK / NDK
-        uses: android-actions/setup-android@v3
+      # Раннер GitHub уже содержит Android SDK/cmdline-tools; setup-android v3
+      # на новых cmdline-tools падает на пакете 'tools' — ставим пакеты напрямую.
       - name: Пакеты SDK (platform 35, build-tools 36.0.0, NDK 27.2)
         run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "platforms;android-35" "build-tools;36.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
 
       # Подпись обязана быть ОДНОЙ И ТОЙ Ж для всех релизов, иначе обновления
       # поверх не встанут. Ключ кладётся секретами репозитория:
