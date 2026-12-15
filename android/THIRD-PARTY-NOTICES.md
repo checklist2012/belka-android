@@ -7,9 +7,11 @@ Belka Android bundles:
   `OkHttp-Public-Suffix-NOTICE.txt`).
 * Android platform APIs — Android SDK terms.
 * Subtitles Octopus / libass-wasm 4.1.0 — dual-licensed; see
-  `norka-9.4.0/www/ass/LICENSE` and `COPYRIGHT`.
+  `licenses/SubtitlesOctopus-LICENSE.txt` and
+  `licenses/SubtitlesOctopus-COPYRIGHT.txt`.
 * oxideav AC3, DTS Core and core — MIT; see
-  `norka-9.4.0/www/ass/OXIDEAV-*-LICENSE`.
+  `licenses/OXIDEAV-AC3-LICENSE`, `licenses/OXIDEAV-CORE-LICENSE` and
+  `licenses/OXIDEAV-DTS-LICENSE`.
 
 The Go libraries' license copies are embedded in APK assets by `android/build.sh`.
 The Kotlin compiler and runtime use Apache License 2.0. OkHttp and Okio are
