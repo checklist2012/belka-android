@@ -1,0 +1,545 @@
+package space.djparkour.belka
+
+import android.content.Context
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.Closeable
+import java.nio.ByteBuffer
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+
+internal data class VoicePlace(val id: Long, val name: String, val kind: String, val server: Long? = null)
+
+internal class Calls(
+    context: Context, private val network: Connection, private val identity: Identity,
+    private val worker: ExecutorService, private val update: (String, JSONObject) -> Unit,
+    // Кадры видео идут отдельным колбэком с сырыми байтами: раньше каждый кадр
+    // гонялся через Base64-строку и JSONObject (лишние аллокации на 10+ fps).
+    private val videoFrame: (Long, Int, ByteArray) -> Unit = { _, _, _ -> },
+) : Closeable {
+    private val main = Handler(Looper.getMainLooper())
+    private val manager = context.getSystemService(AudioManager::class.java)
+    private val sendQueue = ThreadPoolExecutor(1, 1, 1, TimeUnit.SECONDS, ArrayBlockingQueue(5),
+        ThreadPoolExecutor.DiscardOldestPolicy())
+    private val keys = ConcurrentHashMap<Long, ByteArray>()
+    private var socket: WebSocket? = null
+    @Volatile private var media: WebSocket? = null
+    @Volatile private var mediaReady = false
+    @Volatile private var closed = false
+    @Volatile var place: VoicePlace? = null
+        private set
+    var pending: VoicePlace? = null
+        private set
+    var outgoing = false
+        private set
+    var members: List<JSONObject> = emptyList()
+        private set
+    var connected = false
+        private set
+    var muted = false
+        private set
+    var deafened = false
+        private set
+    // По умолчанию звонок начинается с обычного (громкого) динамика.
+    @Volatile var loudspeaker = true
+        private set
+    @Volatile var cameraOn = false
+        private set
+    @Volatile var screenOn = false
+        private set
+    @Volatile private var audio: VoiceAudio? = null
+    private var microphoneAllowed = false
+    private var priorAudioMode = AudioManager.MODE_NORMAL
+    private var resumedTicket: String? = null
+    private var roomVersion = 0L
+    private var reconnectAttempts = 0
+    @Volatile private var lastYggRestartAt = 0L
+
+    fun connect() {
+        if (closed) return
+        socket = network.socket("/ws", object : WebSocketListener() {
+            override fun onOpen(ws: WebSocket, response: Response) = dispatch(ws) {
+                reconnectAttempts = 0
+                connected = true
+                place?.let { command("voice_join", it.id, controls()) }
+                // Accept, не ушедший из-за мёртвого сокета в момент ответа: повторяем.
+                acceptRetry?.let { destination ->
+                    acceptRetry = null
+                    if (command("call_accept", destination.id)) enter(destination, microphoneAllowed)
+                }
+                update("connected", obj())
+                resumeActiveCall(ws)
+            }
+            override fun onMessage(ws: WebSocket, text: String) = dispatch(ws) {
+                runCatching { JSONObject(text) }.getOrNull()?.let { event ->
+                    val kind = event.optString("type")
+                    val data = event.optJSONObject("data") ?: obj()
+                    onEvent(kind, data)
+                }
+            }
+            override fun onFailure(ws: WebSocket, error: Throwable, response: Response?) = offline(ws)
+            override fun onClosed(ws: WebSocket, code: Int, reason: String) = offline(ws)
+        })
+    }
+
+    private fun resumeActiveCall(ws: WebSocket) {
+        worker.execute {
+            runCatching {
+                val calls = (network.get("/calls") as JSONArray).objects()
+                // Активный звонок — как раньше; недозвоненный (ringing) — второй
+                // приоритет: без него перезапустившийся звонящий терял исходящее
+                // состояние, и accept собеседника уезжал в никуда.
+                calls.firstOrNull { it.optBoolean("participating") && it.optBoolean("active", true) }
+                    ?: calls.firstOrNull { it.optBoolean("outgoing") || it.optBoolean("incoming") }
+            }.onSuccess { active ->
+                if (active == null) return@onSuccess
+                val id = active.getLong("id")
+                val isGroup = active.optBoolean("group")
+                val conversations = (network.get("/conversations") as JSONArray).objects()
+                val title = conversations.firstOrNull { it.optLong("id") == id }?.optString("name")
+                    .orEmpty().ifBlank {
+                        if (active.optBoolean("incoming")) active.optString("owner_name").ifBlank { "Звонок" }
+                        else if (isGroup) "Беседа" else "Звонок"
+                    }
+                main.post {
+                    if (!closed && socket === ws && connected && place == null && pending == null) {
+                        val destination = VoicePlace(id, title, if (isGroup) "group" else "dm")
+                        if (active.optBoolean("participating") && active.optBoolean("active", true)) {
+                            join(destination, microphoneAllowed, true)
+                        } else {
+                            // Ringing после переподключения: восстанавливаем
+                            // исходящий/входящий диалог, accept дойдёт — войдём.
+                            pending = destination
+                            outgoing = active.optBoolean("outgoing")
+                            if (outgoing) {
+                                main.postDelayed({
+                                    if (pending === destination && outgoing) decline()
+                                }, 30_000)
+                            }
+                            update("call_changed", obj())
+                        }
+                    }
+                }
+            }.onFailure { error ->
+                main.post { if (!closed && socket === ws) update("voice_error", obj("message" to error.message)) }
+            }
+        }
+    }
+
+    private fun dispatch(ws: WebSocket, action: () -> Unit) {
+        main.post {
+            if (!closed && ws === socket) {
+                // Один битый/неожиданный JSON с сервера не должен ронять
+                // приложение на главном потоке: onEvent держит много getLong/getString.
+                try {
+                    action()
+                } catch (error: Throwable) {
+                    android.util.Log.e("BelkaCalls", "event failed", error)
+                }
+            }
+        }
+    }
+
+    private fun offline(ws: WebSocket) = dispatch(ws) {
+        connected = false
+        update("connection_lost", obj())
+        reconnectAttempts += 1
+        // Если Ygg-нода умерла целиком (маршруты потеряны), переподключаться
+        // через тот же SOCKS бесполезно: каждые третьи обрывы перезапускаем
+        // ноду с ротацией пиров в фоне.
+        // Рестарт ноды не чаще раза в 45 секунд: каждые ~15 секунд убивать ей
+        // конвергенцию маршрутов нельзя (см. логи: циклы подключений без результата).
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (network.network == Network.YGG && reconnectAttempts % 3 == 0 && now - lastYggRestartAt >= 45_000) {
+            lastYggRestartAt = now
+            val rotation = reconnectAttempts / 3
+            worker.execute { network.restartYgg(rotation) }
+        }
+        val delay = minOf(1200L * reconnectAttempts, 8000L)
+        main.postDelayed({ if (!closed && socket === ws) connect() }, delay)
+    }
+
+    private fun command(type: String, id: Long, extra: JSONObject = obj()): Boolean =
+        socket?.send(extra.put("type", type).put("conversation_id", id).toString()) == true
+
+    private fun controls() = obj("muted" to muted, "deafened" to deafened)
+
+    fun ring(destination: VoicePlace) {
+        if (place != null || pending != null || !connected) return
+        pending = destination
+        outgoing = true
+        command("call_invite", destination.id)
+        update("call_changed", obj())
+        main.postDelayed({
+            if (pending === destination && outgoing) decline()
+        }, 30_000)
+    }
+
+    // Accept, не ушедший в мёртвый сокет: повторим при следующем onOpen.
+    private var acceptRetry: VoicePlace? = null
+
+    fun accept(allowedMic: Boolean) {
+        val destination = pending ?: return
+        if (!command("call_accept", destination.id)) {
+            acceptRetry = destination
+            socket?.cancel()
+            socket = null
+            connected = false
+            main.postDelayed({ if (!closed) connect() }, 400)
+            return
+        }
+        enter(destination, allowedMic)
+    }
+
+    fun decline() {
+        val destination = pending ?: return
+        command(if (outgoing) "call_cancel" else "call_decline", destination.id)
+        pending = null
+        outgoing = false
+        update("call_changed", obj())
+    }
+
+    fun join(destination: VoicePlace, allowedMic: Boolean, existingCall: Boolean = false) {
+        if (place?.id == destination.id) { update("call_changed", obj()); return }
+        if (place != null) hangup()
+        if (!connected) { update("voice_error", obj("message" to "Нет соединения с сервером")); return }
+        if (existingCall) command("call_join", destination.id)
+        enter(destination, allowedMic)
+    }
+
+    private fun enter(destination: VoicePlace, allowedMic: Boolean) {
+        val starting = place == null
+        pending = null
+        outgoing = false
+        place = destination
+        microphoneAllowed = allowedMic
+        muted = !allowedMic
+        deafened = false
+        if (starting) {
+            priorAudioMode = manager.mode
+            manager.mode = AudioManager.MODE_IN_COMMUNICATION
+            manager.isSpeakerphoneOn = loudspeaker
+            audio = VoiceAudio(::sendAudio, { main.post { update("audio_error", obj()) } }, onSpeaking = { speaking ->
+                val room = place?.id
+                if (room != null) {
+                    socket?.send(obj("type" to "voice_activity", "conversation_id" to room, "speaking" to speaking).toString())
+                }
+            })
+        }
+        audio?.muted = muted
+        if (allowedMic) audio?.microphone()
+        command("voice_join", destination.id, controls())
+        update("call_changed", obj())
+    }
+
+    fun permission(allowed: Boolean) {
+        microphoneAllowed = allowed
+        if (place != null && allowed) {
+            muted = false
+            audio?.muted = false
+            audio?.microphone()
+            place?.let { command("voice_controls", it.id, controls()) }
+            update("call_changed", obj())
+        }
+    }
+
+    fun toggleMic() {
+        if (!microphoneAllowed) return
+        muted = !muted
+        audio?.muted = muted
+        place?.let { command("voice_controls", it.id, controls()) }
+        update("call_changed", obj())
+    }
+
+    fun toggleSpeaker() {
+        loudspeaker = !loudspeaker
+        manager.isSpeakerphoneOn = loudspeaker
+        update("call_changed", obj())
+    }
+
+    fun sendVideoFrame(kind: Int, jpeg: ByteArray) {
+        val channel = media ?: return
+        val room = place?.id ?: return
+        if (!mediaReady || jpeg.isEmpty() || jpeg.size > 55 * 1024) return
+        for (id in activeParticipants) {
+            val key = keys[id] ?: continue
+            // Один битый ключ/пир не должен ронять сендер-поток камеры/экрана
+            // и душить отправку остальным участникам.
+            val encrypted = runCatching { identity.encodeMedia(key, room, id, kind, jpeg).toByteString() }.getOrNull() ?: continue
+            // Видео при отставании теряем сразу, чтобы очередь сокета
+            // не задерживала голосовые пакеты позади кадров. Звук экрана (kind 3) —
+            // это аудио: у него порог микрофона (256 КБ), иначе кадры демки в очереди
+            // полностью душат звук и он слышен только короткими всплесками.
+            val limit = if (kind == 3) 256_000 else 96_000
+            runCatching { if (channel.queueSize() < limit) channel.send(encrypted) }
+        }
+    }
+
+    fun setCameraOn(on: Boolean) {
+        if (cameraOn == on) return
+        cameraOn = on
+        broadcastVideoState()
+    }
+
+    fun setScreenOn(on: Boolean) {
+        if (screenOn == on) return
+        screenOn = on
+        broadcastVideoState()
+    }
+
+    private fun voiceSignal(target: Long, signal: JSONObject) {
+        val room = place?.id ?: return
+        socket?.send(
+            obj("type" to "voice_signal", "conversation_id" to room, "target_user" to target, "signal" to signal).toString()
+        )
+    }
+
+    // Последний отправленный каждому участнику media-статус и кому уже
+    // отправлен screen_watch: broadcast дёргается на каждый presence,
+    // а реально состояние меняют camera/screen toggle и вход новых людей.
+    private val sentMediaState = ConcurrentHashMap<Long, String>()
+    private val screenWatchSent = ConcurrentHashMap.newKeySet<Long>()
+
+    // Веб-клиент показывает плитки только по нашему media-сигналу и шлёт
+    // демку экрана только тому, кто прислал screen_watch. Без этих
+    // сигналов ПК не видит наши камеру/экран, а мы — демку ПК.
+    private fun broadcastVideoState() {
+        val sig = "${if (cameraOn) 1 else 0}${if (screenOn) 1 else 0}"
+        val targets = (activeParticipants + members.map { it.optLong("user_id") }).distinct()
+            .filter { it != identity.id && it != 0L }
+        for (id in targets) {
+            if (sentMediaState.put(id, sig) != sig) {
+                voiceSignal(id, obj("type" to "media", "camera" to cameraOn, "screen" to screenOn))
+            }
+        }
+    }
+
+    private fun sendScreenWatchTo(target: Long) {
+        if (target != identity.id && target != 0L && screenWatchSent.add(target)) {
+            voiceSignal(target, obj("type" to "screen_watch", "enabled" to true))
+        }
+    }
+
+    fun toggleDeafen() {
+        deafened = !deafened
+        audio?.deafened = deafened
+        place?.let { command("voice_controls", it.id, controls()) }
+        update("call_changed", obj())
+    }
+
+    fun participantMuted(user: Long, value: Boolean) { audio?.sourceMuted(user, value) }
+    fun participantVolume(user: Long, value: Float) { audio?.sourceVolume(user, value) }
+
+    fun hangup() {
+        place?.let { command(if (it.server == null) "call_end" else "voice_leave", it.id) }
+        clearRoom()
+        update("call_changed", obj())
+    }
+
+    private fun clearRoom() {
+        roomVersion++
+        cameraOn = false
+        screenOn = false
+        place = null
+        members = emptyList()
+        activeParticipants = emptyList()
+        keys.clear()
+        sentMediaState.clear()
+        screenWatchSent.clear()
+        mediaReady = false
+        val previous = media
+        media = null
+        previous?.cancel()
+        resumedTicket = null
+        acceptRetry = null
+        manager.isSpeakerphoneOn = false
+        if (audio != null) manager.mode = priorAudioMode
+        audio?.close()
+        audio = null
+    }
+
+    private fun onEvent(type: String, data: JSONObject) {
+        val id = data.optLong("conversation_id")
+        when (type) {
+            "call_incoming" -> {
+                if (place == null && pending == null) {
+                    val group = data.optBoolean("group")
+                    pending = VoicePlace(id, if (group) data.optString("title", "Беседа") else data.optString("caller_name"),
+                        if (group) "group" else "dm")
+                    outgoing = false
+                }
+            }
+            "call_accepted" -> if (outgoing) pending?.takeIf { it.id == id }?.let { enter(it, microphoneAllowed) }
+            "call_moved" -> if (place?.id == data.optLong("previous_id")) {
+                media?.cancel()
+                media = null
+                mediaReady = false
+                keys.clear()
+                roomVersion++
+                place = VoicePlace(id, data.optString("title", "Беседа"), "group")
+                command("voice_join", id, controls())
+            }
+            "call_accepted_elsewhere" -> {
+                // Тот же аккаунт принял звонок с другого устройства (ПК/телефон):
+                // сбрасываем pending — NativeActivity по этому следом остановит
+                // рингтон и закроет входящий диалог. У принявшего устройства
+                // pending уже null (enter()), ему событие безразлично.
+                if (pending?.id == id && !outgoing) pending = null
+            }
+            "call_cancelled", "call_declined", "call_ended", "call_left", "call_error",
+            "voice_replaced", "voice_error" -> {
+                if (pending?.id == id) { pending = null; outgoing = false }
+                if (place?.id == id) clearRoom()
+            }
+            "voice_roster" -> if (place?.id == id) {
+                // getString("media_ticket") + !! роняли приложение, если сервер
+                // прислал ростер без билета (reconnect-гонка): теперь без билета
+                // просто не переподключаем медиа, звонок не падает.
+                val ticket = data.optString("media_ticket").takeIf { it.isNotBlank() }
+                if (ticket != null) {
+                    resumedTicket = ticket
+                    connectMedia(id, ticket)
+                }
+                refreshKeys(id)
+                broadcastVideoState()
+                data.optJSONArray("users")?.let { users ->
+                    for (i in 0 until users.length()) sendScreenWatchTo(users.optLong(i))
+                }
+            }
+            "voice_presence" -> if (place?.id == id) {
+                members = data.optJSONArray("members")?.objects().orEmpty()
+                activeParticipants = members.filterNot { it.optBoolean("reconnecting") }
+                    .map { it.optLong("user_id") }.filter { it != 0L && it != identity.id }
+                audio?.muted = muted || members.any { it.optLong("user_id") == identity.id && it.optBoolean("admin_muted") }
+                broadcastVideoState()
+                for (other in activeParticipants) sendScreenWatchTo(other)
+            }
+            "voice_user_joined" -> if (place?.id == id) {
+                refreshKeys(id)
+                broadcastVideoState()
+                sendScreenWatchTo(data.optLong("user_id"))
+            }
+            "voice_user_left" -> if (place?.id == id) {
+                val user = data.optLong("user_id")
+                keys.remove(user)
+                sentMediaState.remove(user)
+                screenWatchSent.remove(user)
+                audio?.remove(user)
+                audio?.remove(user * 10 + 3)
+            }
+            "voice_speaking" -> if (place?.id == id) {
+                // Лёгкое событие вместо полного ростера: только флаг говорящего.
+                val uid = data.optLong("user_id")
+                val speaking = data.optBoolean("speaking")
+                members = members.map { member ->
+                    if (member.optLong("user_id") == uid) {
+                        JSONObject(member.toString()).put("speaking", speaking)
+                    } else member
+                }
+            }
+        }
+        update(type, data)
+    }
+
+    fun prepareMicrophone(allowed: Boolean) { microphoneAllowed = allowed }
+
+    private fun refreshKeys(room: Long) {
+        val revision = roomVersion
+        worker.execute {
+            runCatching {
+                val rows = (network.get("/conversations/$room/keys") as JSONArray).objects()
+                // Битый ряд ключей не должен ронять весь набор: пропускаем его.
+                rows.mapNotNull { row ->
+                    val id = row.optLong("user_id")
+                    if (id == 0L || id == identity.id) null
+                    else runCatching { id to identity.pair(row) }.getOrNull()
+                }.associate { it }
+            }.onSuccess { next ->
+                main.post { if (!closed && revision == roomVersion && place?.id == room) keys.putAll(next) }
+            }.onFailure { error -> main.post {
+                if (!closed && revision == roomVersion && place?.id == room) {
+                    update("voice_key_error", obj("message" to error.message))
+                }
+            } }
+        }
+    }
+
+    private fun connectMedia(room: Long, ticket: String) {
+        mediaReady = false
+        media?.cancel()
+        media = network.socket("/voice-media/$room", object : WebSocketListener() {
+            override fun onOpen(ws: WebSocket, response: Response) { ws.send(ticket) }
+            override fun onMessage(ws: WebSocket, text: String) {
+                if (media === ws && text == "ready") {
+                    mediaReady = true
+                    main.post { if (media === ws) update("media_ready", obj()) }
+                }
+            }
+            override fun onMessage(ws: WebSocket, bytes: ByteString) {
+                if (media !== ws || !mediaReady || bytes.size !in 38..(55 * 1024 + 37)) return
+                val packet = bytes.toByteArray()
+                val source = ByteBuffer.wrap(packet).long
+                val kind = packet[8].toInt()
+                if (kind !in 0..3) return
+                val key = keys[source] ?: return
+                runCatching { identity.decodeMedia(key, room, source, kind, packet) }
+                    .onSuccess { frame ->
+                        if (media !== ws) return@onSuccess
+                        when (kind) {
+                            0 -> audio?.receive(source, frame)
+                            // Звук экрана идёт отдельным потоком 24 кГц, чтобы
+                            // не перемешиваться с микрофоном того же человека.
+                            3 -> audio?.receive(source * 10 + 3, frame)
+                            else -> videoFrame(source, kind, frame)
+                        }
+                    }
+            }
+            override fun onFailure(ws: WebSocket, error: Throwable, response: Response?) = retryMedia(ws, room, ticket)
+            override fun onClosed(ws: WebSocket, code: Int, reason: String) = retryMedia(ws, room, ticket)
+        })
+    }
+
+    private fun retryMedia(ws: WebSocket, room: Long, ticket: String) {
+        main.postDelayed({
+            if (!closed && media === ws && resumedTicket == ticket && place?.id == room) {
+                if (connected) connectMedia(room, ticket) else retryMedia(ws, room, ticket)
+            }
+        }, 1000)
+    }
+
+    private fun sendAudio(frame: ByteArray) {
+        val channel = media ?: return
+        val room = place?.id ?: return
+        if (!mediaReady || channel.queueSize() > 256_000) return
+        sendQueue.execute {
+            if (channel !== media || !mediaReady || channel.queueSize() > 256_000) return@execute
+            // Only send to peers who actually have a voice seat.
+            for (id in activeParticipants) {
+                val key = keys[id] ?: continue
+                val encrypted = runCatching { identity.encodeMedia(key, room, id, 0, frame).toByteString() }.getOrNull() ?: continue
+                runCatching { channel.send(encrypted) }
+            }
+        }
+    }
+
+    @Volatile private var activeParticipants: List<Long> = emptyList()
+
+    override fun close() {
+        closed = true
+        socket?.cancel()
+        socket = null
+        clearRoom()
+        sendQueue.shutdownNow()
+    }
+}

@@ -1,0 +1,3627 @@
+package space.djparkour.belka
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.MediaPlayer
+import android.media.MediaRecorder
+import android.media.projection.MediaProjectionManager
+import android.content.res.ColorStateList
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.RippleDrawable
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.InputFilter
+import android.text.InputType
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.net.URLEncoder
+import java.util.Locale
+import java.util.concurrent.Executors
+
+class NativeActivity : Activity() {
+    private val worker = Executors.newSingleThreadExecutor()
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val prefs by lazy { getSharedPreferences("belka-native", MODE_PRIVATE) }
+    private var connection: Connection? = null
+    private var identity: Identity? = null
+    private var calls: Calls? = null
+    private var network = Network.CLEAR
+    private var serial = 0L
+    private var page: Page = Page.Login
+    private val history = ArrayDeque<Page>()
+    private var incoming: AlertDialog? = null
+    private var incomingId: Long? = null
+    private var returnButton: Button? = null
+    private var peopleList: LinearLayout? = null
+    private val videoViews = java.util.concurrent.ConcurrentHashMap<Long, ImageView>()
+    private var roleColors = mapOf<Long, Int>()
+    private var roleColorServerId: Long? = null
+    private var micButton: Button? = null
+    private var earsButton: Button? = null
+    private var cameraButton: Button? = null
+    private var screenButton: Button? = null
+    private var speakerButton: Button? = null
+    private var cameraCapturer: CameraCapturer? = null
+    private var screenCapturer: ScreenCapturer? = null
+    private var pendingCamera = false
+    private var cameraFront = false
+    private var callLabel: TextView? = null
+    private var ringtone: android.media.MediaPlayer? = null
+    private var notifPlayer: android.media.MediaPlayer? = null
+    private var rootFrame: FrameLayout? = null
+    private var clearnetDrop: View? = null
+    private var clearnetDropRing: CountdownRing? = null
+    private var clearnetProbeDone = false
+    private var yggWatchdogStarted = false
+    private var yggWatchdogAttempt = 0
+    private var voiceRecorder: MediaRecorder? = null
+    private var voiceFile: java.io.File? = null
+    private var voiceStartedAt = 0L
+    private var voiceTimerRunnable: Runnable? = null
+    private var voiceBarView: LinearLayout? = null
+    private var voiceTimerView: TextView? = null
+    private var voicePlayer: MediaPlayer? = null
+    private var voicePlayingId: Long = -1
+    private var voicePrepared = false
+    private var voiceTmpFile: java.io.File? = null
+
+    // ── Обновления Android-клиента ──────────────────────────────────────
+    // Выбранный инстанс сервера (свой или из списка): URL + отображаемое имя.
+    private var chosenInstanceName: String = ""
+    private var transportUrl: String = ""
+    // Последний загруженный список инстансов по сетям: фолбэк при недоступности выбранного.
+    private var instanceCache: Map<Network, List<Pair<String, String>>> = emptyMap()
+    private var updateLatestCode = 0L
+    private var updateLatestName = ""
+    private var updateLatestSha = ""
+    private var updateLatestSize = 0L
+    private var updateChecked = false
+    private var updatePromptShown = false
+    private var updateDownloading = false
+    @Volatile private var updateCancel = false
+    private var updatePendingInstall = false
+    private var updateStatusView: TextView? = null
+    private var updateActionButton: Button? = null
+    private val voiceCache = HashMap<Long, ByteArray>()
+    private val listenedVoices = HashSet<Long>()
+
+    private var expandedUserId: Long? = null
+    private var expandedKind: Int = 1
+    private val latestFrames = java.util.concurrent.ConcurrentHashMap<Long, android.graphics.Bitmap>()
+    private val frameTimes = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+    // Кадры, ждущие UI-потока: при перестройке плейтов (поворот) очередь
+    // runOnUiThread раньше забивалась десятками битмапов по 2 МБ.
+    private val pendingFrames = java.util.concurrent.ConcurrentHashMap<Long, android.graphics.Bitmap>()
+    private val framePosted = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+    private var callTicker: Runnable? = null
+    private var refreshing = false
+    private var chatDotsRunnable: Runnable? = null
+    private var refreshAgain = false
+    private var isAdmin = false
+    private var callForeground = false
+    private var totpEnabled = false
+    private var messageAdapter: ArrayAdapter<ChatMessage>? = null
+    private var messageView: ListView? = null
+    private var settingsScroll: ScrollView? = null
+    private var accent = Color.WHITE
+    private val clock by lazy { android.text.format.DateFormat.getTimeFormat(this) }
+    private val PERMISSION_DEFS = listOf(
+        "manage_server" to "Управлять сервером",
+        "manage_roles" to "Управлять ролями",
+        "manage_channels" to "Управлять каналами",
+        "invite" to "Приглашать",
+        "kick" to "Выгонять",
+        "ban" to "Блокировать",
+        "send_messages" to "Писать сообщения",
+        "join_voice" to "Заходить в голос",
+    )
+
+    private data class ChatMessage(
+        val author: String, val body: String, val timestamp: Long, val own: Boolean,
+        val userId: Long = 0, val authorColor: Int = BelkaStyle.ink, val serverId: Long? = null,
+        val id: Long = 0,
+    )
+    private data class DirectoryRow(
+        val title: String, val detail: String, val icon: BelkaIcon, val avatar: String = "",
+        val titleColor: Int = BelkaStyle.ink,
+    )
+    private sealed interface Page {
+        data object Login : Page
+        data class Directory(val type: String) : Page
+        data class Server(val id: Long, val name: String) : Page
+        data class Members(val id: Long, val name: String) : Page
+        data class Chat(val place: VoicePlace) : Page
+        data object Call : Page
+        data class InstancePick(val network: Network) : Page
+        data object Settings : Page
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
+        accent = prefs.getInt("accent", Color.WHITE)
+        cameraFront = prefs.getBoolean("cameraFront", false)
+        if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(
+            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::goBack,
+        )
+        val saved = prefs.getString("network", null)
+        if (saved == null) choose() else connectTransport(Network.valueOf(saved))
+    }
+
+    private fun instanceFor(network: Network): Pair<String, String> {
+        val key = network.name.lowercase()
+        val url = prefs.getString("inst_${key}_url", null)?.takeIf(String::isNotBlank) ?: network.url
+        val name = prefs.getString("inst_${key}_name", null)?.takeIf(String::isNotBlank) ?: ""
+        return url to name
+    }
+
+    private fun saveInstance(network: Network, url: String, name: String) {
+        val key = network.name.lowercase()
+        prefs.edit()
+            .putString("inst_${key}_url", url)
+            .putString("inst_${key}_name", if (url == network.url) "" else name)
+            .apply()
+    }
+
+    private data class CustomInstance(val name: String, val url: String, val network: String)
+
+    private fun customInstances(): List<CustomInstance> = runCatching {
+        val arr = JSONArray(prefs.getString("inst_custom_v1", "[]"))
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            CustomInstance(o.optString("name"), o.optString("url"), o.optString("network"))
+                .takeIf { it.url.isNotBlank() }
+        }
+    }.getOrDefault(emptyList())
+
+    private fun saveCustomInstance(network: Network, name: String, url: String) {
+        val arr = JSONArray(prefs.getString("inst_custom_v1", "[]") ?: "[]")
+        val next = JSONArray()
+        for (c in customInstances()) {
+            if (c.url.trimEnd('/') != url) next.put(obj("name" to c.name, "url" to c.url, "network" to c.network))
+        }
+        next.put(obj("name" to name, "url" to url, "network" to network.name))
+        prefs.edit().putString("inst_custom_v1", next.toString()).apply()
+    }
+
+    private fun connect(
+        next: Network, instanceUrl: String? = null, instanceName: String = "",
+        afterConnect: ((Network, String, String) -> Unit)? = null,
+    ) {
+        val previous = connection
+        calls?.close()
+        calls = null
+        if (callForeground) {
+            stopService(Intent(this, CallService::class.java))
+            callForeground = false
+        }
+        connection = null
+        identity = null
+        history.clear()
+        page = Page.Login
+        val attempt = ++serial
+        center("Подключаем ${next.label}…")
+        worker.execute {
+            previous?.close()
+            var live: Connection? = null
+            try {
+                var target = next
+                val urlForNext = instanceUrl ?: instanceFor(next).first
+                var usedUrl = urlForNext
+                var usedInstanceName = instanceName
+                live = Connection.start(this, target, urlForNext)
+                try {
+                    if (target == Network.YGG) awaitYgg(live) else require(live.probe()) { "Clearnet недоступна" }
+                } catch (error: Exception) {
+                    if (target == Network.CLEAR) {
+                        live.close()
+                        target = Network.YGG
+                        usedUrl = instanceFor(Network.YGG).first
+                        usedInstanceName = instanceFor(Network.YGG).second
+                        runOnUiThread { if (serial == attempt) center("Clearnet недоступна. Подключаем Yggdrasil…") }
+                        live = Connection.start(this, target, usedUrl)
+                        awaitYgg(live)
+                    } else {
+                        // Выбранный Ygg-инстанс недоступен: один автоматический
+                        // переход на запасной из кэша списка, дальше — экран выбора.
+                        val alt = instanceCache[Network.YGG]?.firstOrNull { it.second != urlForNext }
+                            ?: throw error
+                        live.close()
+                        usedUrl = alt.second
+                        usedInstanceName = alt.first
+                        runOnUiThread { if (serial == attempt) center("Подключаем Yggdrasil…", "Основной сервер недоступен, пробуем запасной") }
+                        live = Connection.start(this, target, usedUrl)
+                        awaitYgg(live)
+                    }
+                }
+                val ready = live
+                val previousIdentity = if (afterConnect == null) restore(ready) else null
+                runOnUiThread {
+                    if (serial != attempt || isDestroyed) kotlin.concurrent.thread(name = "belka-close") { ready.close() }
+                    else {
+                        network = target
+                        chosenInstanceName = if (usedUrl == target.url) "" else usedInstanceName.ifBlank { instanceFor(target).second }
+                        saveInstance(target, usedUrl, chosenInstanceName)
+                        // Запоминаем фактическую рабочую сеть только после успешной
+                        // проверки: раньше преф писался до пробы, и прерванный
+                        // переход оставлял после себя чужую сеть на следующий запуск.
+                        prefs.edit().putString("network", target.name).apply()
+                        connection = ready
+                        if (afterConnect != null) {
+                            // Транспорт поднят: дальше решает страница выбора инстанса,
+                            // в аккаунт автоматически не входим.
+                            afterConnect(target, usedUrl, chosenInstanceName)
+                        } else if (previousIdentity == null) login() else enter(previousIdentity)
+                    }
+                }
+            } catch (error: Exception) {
+                live?.close()
+                runOnUiThread {
+                    if (serial == attempt && !isDestroyed) {
+                        val actions = mutableListOf<Pair<String, () -> Unit>>(
+                            "Повторить" to { connect(next, instanceUrl, instanceName) },
+                            "Подключение" to { choose() },
+                        )
+                        if (next == Network.YGG) {
+                            actions.add("Выбрать другой сервер" to { show(Page.InstancePick(Network.YGG)) })
+                        }
+                        center("Сервер недоступен", error.message ?: "", *actions.toTypedArray())
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Если Ygg-нода умерла в фоне тихо (сокеты лежат, HTTP висит),
+     * перезапускаем её с ротацией пиров: раз в 30 секунд лёгкая проба
+     * /stats, два провала подряд — рестарт ноды.
+     */
+    private fun startYggWatchdog() {
+        if (yggWatchdogStarted) return
+        yggWatchdogStarted = true
+        kotlin.concurrent.thread(name = "belka-ygg-watchdog") {
+            var failures = 0
+            while (!isDestroyed) {
+                Thread.sleep(30_000)
+                val api = connection ?: continue
+                if (api.network != Network.YGG) { failures = 0; continue }
+                if (api.probe()) {
+                    failures = 0
+                    yggWatchdogAttempt = 0
+                    continue
+                }
+                failures += 1
+                // Во время активного звонка ноду не трогаем: переподключением
+                // там заведует Calls со своим графиком рестартов.
+                if (calls?.place != null) { failures = 0; continue }
+                if (failures >= 3) {
+                    failures = 0
+                    yggWatchdogAttempt += 1
+                    api.restartYgg(yggWatchdogAttempt)
+                }
+            }
+        }
+    }
+
+    /** Раз за запуск проверяем Clearnet, если сидим на Yggdrasil. */
+    private fun probeClearnetOnce() {
+        if (clearnetProbeDone || network != Network.YGG) return
+        if (prefs.getBoolean("clearnetHintOff", false)) return
+        clearnetProbeDone = true
+        worker.execute {
+            val reachable = runCatching {
+                Connection.start(this, Network.CLEAR).use { it.probe() }
+            }.getOrDefault(false)
+            if (reachable) runOnUiThread {
+                if (!isDestroyed && network == Network.YGG) showClearnetDrop()
+            }
+        }
+    }
+
+    private fun showClearnetDrop() {
+        if (prefs.getBoolean("clearnetHintOff", false)) return
+        // Во время звонка подсказку не показываем: она перекрывает экран сверху,
+        // и случайный тап по «Перейти на Clearnet» посреди демки/звонка
+        // уводил на другой аккаунт без понятной причины.
+        if (calls?.place != null || calls?.pending != null) return
+        dismissClearnetDrop()
+        val root = rootFrame ?: return
+        val ring = CountdownRing().apply { layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)) }
+        clearnetDropRing = ring
+        val texts = vertical().apply {
+            addView(text("Доступен Clearnet", 15, bold = true))
+            addView(text("Сейчас используется Yggdrasil. Если интернет работает как обычно, можно перейти на Clearnet — аккаунт там отдельный.", 12, BelkaStyle.muted))
+            addView(text("Подсказку можно отключить в настройках.", 10, BelkaStyle.muted))
+        }
+        val go = button("Перейти на Clearnet", primary = true) {
+            dismissClearnetDrop()
+            switchNetworkTo(Network.CLEAR)
+        }
+        val close = button("Не сейчас") { dismissClearnetDrop() }
+        val row = horizontal().apply {
+            addView(ring)
+            addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(10), 0, dp(6), 0) })
+        }
+        val card = vertical().apply {
+            background = shape(BelkaStyle.raised, 18, BelkaStyle.outline)
+            elevation = dp(8).toFloat()
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            addView(row)
+            val actions = horizontal()
+            actions.addView(go, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(0, 0, dp(4), 0) })
+            actions.addView(close, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), 0, 0, 0) })
+            addView(actions)
+        }
+        val holder = FrameLayout(this).apply {
+            background = shape(Color.TRANSPARENT, 18)
+            addView(card, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply {
+                setMargins(dp(14), dp(10), dp(14), 0)
+            })
+        }
+        clearnetDrop = holder
+        root.addView(holder, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+        // Отсчёт 7 секунд: кольцо тает, потом подсказка уходит сама.
+        val deadline = android.os.SystemClock.elapsedRealtime() + 15_000
+        val tick = object : Runnable {
+            override fun run() {
+                if (clearnetDrop !== holder) return
+                val left = deadline - android.os.SystemClock.elapsedRealtime()
+                if (left <= 0) { dismissClearnetDrop(); return }
+                ring.fraction = left / 15_000f
+                ring.invalidate()
+                window.decorView.postDelayed(this, 100)
+            }
+        }
+        ring.fraction = 1f
+        window.decorView.postDelayed(tick, 100)
+    }
+
+    private fun dismissClearnetDrop() {
+        clearnetDrop?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        clearnetDrop = null
+        clearnetDropRing = null
+    }
+
+    private inner class CountdownRing : View(this@NativeActivity) {
+        var fraction = 1f
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = dp(3).toFloat()
+            color = BelkaStyle.ink
+            strokeCap = android.graphics.Paint.Cap.ROUND
+        }
+        private val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = BelkaStyle.ink
+            textAlign = android.graphics.Paint.Align.CENTER
+            textSize = dp(12).toFloat()
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            val inset = dp(3).toFloat()
+            val rect = android.graphics.RectF(inset, inset, width - inset, height - inset)
+            paint.alpha = 70
+            canvas.drawArc(rect, 0f, 360f, false, paint)
+            paint.alpha = 255
+            canvas.drawArc(rect, -90f, 360f * fraction.coerceIn(0f, 1f), false, paint)
+            val seconds = kotlin.math.ceil(fraction * 15f).toInt().coerceIn(0, 15)
+            canvas.drawText(seconds.toString(), width / 2f, height / 2f + dp(4).toFloat(), textPaint)
+        }
+    }
+
+    private fun pins(network: Network, baseUrl: String = network.url): android.content.SharedPreferences {
+        val suffix = if (baseUrl.trimEnd('/') == network.url.trimEnd('/')) "" else "-${instanceKey(baseUrl)}"
+        return getSharedPreferences("pins-${network.name}$suffix", MODE_PRIVATE)
+    }
+
+    private fun restore(api: Connection): Identity? {
+        val saved = SavedSession(this, api.network, api.baseUrl)
+        return try {
+            val data = saved.read() ?: return null
+            api.restoreCookies(data.getJSONArray("cookies"))
+            val session = Identity.restore(data.getJSONObject("identity"), pins(api.network, api.baseUrl))
+            val account = api.get("/me") as JSONObject
+            require(session.id == account.getLong("id") && session.username == account.getString("username"))
+            session
+        } catch (_: Exception) {
+            api.clearCookies()
+            null
+        }
+    }
+
+    private fun enter(user: Identity) {
+        val api = connection ?: return
+        identity = user
+        calls = Calls(this, api, user, worker, ::event, ::handleVideoFrame).also { client ->
+            client.prepareMicrophone(hasMic())
+            client.connect()
+        }
+        history.clear()
+        show(Page.Directory("Чаты"))
+        // Разрешение на уведомления — один раз при входе, а не поверх звонка при ответе.
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 11)
+        }
+        probeClearnetOnce()
+        startYggWatchdog()
+        // Тихая проверка обновления при входе: диалог — только если есть новая
+        // версия и пользователь не откладывал именно её.
+        checkForUpdate(false)
+        request({ (it.get("/me") as JSONObject) }) {
+            isAdmin = it.optBoolean("is_admin")
+            totpEnabled = it.optBoolean("totp_enabled")
+            if (page == Page.Settings) show(Page.Settings)
+        }
+    }
+
+    private fun awaitYgg(candidate: Connection) {
+        // Ноде нужно время на схождение маршрутов до сервера. Раньше рестарт
+        // каждые ~9 секунд вечно обнулял конвергенцию: в логе ноды шли циклы
+        // «несколько пиров подключились -> Stopping...» без единого доходимого
+        // маршрута до сервера. Теперь первый рестарт — только после 45 секунд
+        // непрерывных провалов, интервал рестартов растёт в полтора раза,
+        // общий бюджет — три минуты.
+        val until = android.os.SystemClock.elapsedRealtime() + 180_000
+        var last: Exception = IllegalStateException("Нет связи с Yggdrasil")
+        var cycleStart = android.os.SystemClock.elapsedRealtime()
+        var restartInterval = 45_000L
+        var attempt = 0
+        while (true) {
+            val probeOk = candidate.probe()
+            if (candidate.yggLogPath.isNotEmpty()) {
+                runCatching {
+                    File(candidate.yggLogPath).appendText(
+                        "${System.currentTimeMillis()} probe ok=$probeOk err=${candidate.lastProbeError ?: "-"} attempt=$attempt\n",
+                    )
+                }
+            }
+            if (probeOk) return
+            last = IllegalStateException(
+                candidate.lastProbeError?.let { "Yggdrasil не отвечает: $it" } ?: "Нет связи с Yggdrasil",
+            )
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now >= until) throw last
+            if (now - cycleStart >= restartInterval) {
+                cycleStart = now
+                restartInterval = (restartInterval * 3 / 2).coerceAtMost(120_000)
+                attempt += 1
+                candidate.restartYgg(attempt)
+                val number = attempt
+                runOnUiThread {
+                    if (!isDestroyed) center("Подключаем Yggdrasil…", "Попытка $number: выбираем другой маршрут")
+                }
+            }
+            Thread.sleep(400)
+        }
+    }
+
+    private data class InstanceEntry(val name: String, val url: String, val network: Network)
+
+    /** Парсинг instances.json (обе сети) в плоский список с сетью у каждой записи. */
+    private fun parseInstances(json: JSONObject): List<InstanceEntry> {
+        val out = mutableListOf<InstanceEntry>()
+        for ((key, net) in listOf("clearnet" to Network.CLEAR, "ygg" to Network.YGG)) {
+            val arr = json.optJSONArray(key) ?: continue
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val u = o.optString("url").trim().trimEnd('/')
+                if (u.isNotBlank()) out.add(InstanceEntry(o.optString("name").ifBlank { u }, u, net))
+            }
+        }
+        return out
+    }
+
+    /** Сырой JSON списка инстансов по обычному HTTPS (GitHub raw). */
+    private fun fetchInstancesJson(url: String): JSONObject? = runCatching {
+        val client = okhttp3.OkHttpClient.Builder()
+            .connectTimeout(3, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(4, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+        client.newCall(okhttp3.Request.Builder().url(url).get().build()).execute().use { reply ->
+            if (reply.isSuccessful) JSONObject(reply.body?.string().orEmpty()) else null
+        }
+    }.getOrNull()
+
+    /**
+     * Подключаем транспорт выбранной сети (для Ygg — поднимаем ноду и ждём
+     * сходимости), НЕ входим в аккаунт: дальше страница выбора инстанса.
+     */
+    private fun connectTransport(next: Network) {
+        val (url, name) = instanceFor(next)
+        connect(next, url, name) { target, usedUrl, _ ->
+            transportUrl = usedUrl
+            show(Page.InstancePick(target))
+        }
+    }
+
+    private fun initialInstanceEntries(): List<InstanceEntry> {
+        val byUrl = LinkedHashMap<String, InstanceEntry>()
+        fun add(e: InstanceEntry) {
+            if (e.url.isNotBlank()) byUrl.putIfAbsent(e.url, e)
+        }
+        for (net in listOf(Network.CLEAR, Network.YGG)) {
+            val (savedUrl, savedName) = instanceFor(net)
+            if (savedUrl != net.url) add(InstanceEntry(savedName.ifBlank { "Мой сервер" }, savedUrl, net))
+            add(InstanceEntry(if (net == Network.CLEAR) "Belka (основная)" else "Belka на роутере", net.url, net))
+        }
+        customInstances().forEach { c ->
+            runCatching { add(InstanceEntry(c.name, c.url, Network.valueOf(c.network))) }
+        }
+        return byUrl.values.toList()
+    }
+
+    private fun renderInstanceRows(list: LinearLayout, current: Network, entries: List<InstanceEntry>) {
+        list.removeAllViews()
+        for (net in listOf(current, otherNetwork())) {
+            val rows = entries.filter { it.network == net }
+            if (rows.isEmpty()) continue
+            list.addView(sectionLabel(net.label).apply { setPadding(dp(2), dp(10), 0, dp(6)) })
+            for (entry in rows) {
+                val cell = vertical().apply {
+                    setPadding(dp(14), dp(10), dp(14), dp(10))
+                    background = touch(BelkaStyle.raised, 12, BelkaStyle.outline)
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { connect(entry.network, entry.url, entry.name) }
+                }
+                val title = entry.name + if (entry.url == transportUrl) " · сейчас подключено" else ""
+                cell.addView(text(title, 15, bold = true))
+                cell.addView(text(entry.url, 12, BelkaStyle.muted))
+                list.addView(cell, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            }
+        }
+        list.addView(button("Добавить свой сервер") {
+            val field = input("URL сервера (https://…)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+            AlertDialog.Builder(this).setTitle("Свой сервер").setView(dialogBody(field))
+                .setPositiveButton("Это Clearnet") { _, _ -> addCustomAndConnect(field.text.toString(), Network.CLEAR) }
+                .setNeutralButton("Это Yggdrasil") { _, _ -> addCustomAndConnect(field.text.toString(), Network.YGG) }
+                .setNegativeButton("Отмена", null).show()
+        }.apply { setPadding(0, dp(10), 0, 0) })
+    }
+
+    private fun addCustomAndConnect(rawUrl: String, network: Network) {
+        val url = rawUrl.trim().trimEnd('/')
+        if (!url.startsWith("https://") && !url.startsWith("http://")) {
+            toast("Нужен адрес вида https://…")
+            return
+        }
+        val name = runCatching { java.net.URI(url).host }.getOrNull()?.takeIf(String::isNotBlank) ?: url
+        saveCustomInstance(network, name, url)
+        connect(network, url, name)
+    }
+
+    /**
+     * Страница выбора инстанса после успешного подключения транспорта:
+     * обе сети доступны (Ygg-нода уже поднята, Clearnet и так работает).
+     * Список: дефолты/свои — сразу; серверный /instances.json через живое
+     * соединение и GitHub-список — параллельно с дедлайном 4 с, недоступность
+     * внешних источников вход не блокирует. Выбор инстанса без сохранённой
+     * сессии открывает логин/регистрацию именно на нём (базы у инстансов разные).
+     */
+    private fun instancePickPage(current: Network) {
+        val content = vertical()
+        val headerRow = header(content, "Выбор сервера", true, if (connection != null) "Сеть: ${current.label} · подключение установлено" else "Сеть: ${current.label} · выберите сервер")
+        (headerRow.getChildAt(0) as? View)?.setOnClickListener { choose() }
+        val list = vertical().apply { setPadding(dp(16), dp(4), dp(16), dp(16)) }
+        content.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        frame(content)
+        renderInstanceRows(list, current, initialInstanceEntries())
+        val api = connection
+        worker.execute {
+            val byUrl = LinkedHashMap<String, InstanceEntry>()
+            initialInstanceEntries().forEach { byUrl[it.url] = it }
+            fun merge(rows: List<InstanceEntry>) {
+                synchronized(byUrl) { rows.forEach { byUrl.putIfAbsent(it.url, it) } }
+            }
+            val fetchers = mutableListOf<Thread>()
+            fetchers += kotlin.concurrent.thread(name = "belka-instances") {
+                fetchInstancesJson(ServerConfig.INSTANCES_GITHUB_URL)?.let { merge(parseInstances(it)) }
+            }
+            if (api != null) {
+                fetchers += kotlin.concurrent.thread(name = "belka-instances") {
+                    runCatching { api.get("/instances.json") as? JSONObject }
+                        .getOrNull()?.let { merge(parseInstances(it)) }
+                }
+            }
+            val deadlineAt = android.os.SystemClock.elapsedRealtime() + 4_000
+            for (workerThread in fetchers) {
+                val remaining = deadlineAt - android.os.SystemClock.elapsedRealtime()
+                if (remaining <= 0) break
+                workerThread.join(remaining)
+            }
+            val entries = synchronized(byUrl) { byUrl.values.toList() }
+            instanceCache = mapOf(
+                Network.CLEAR to entries.filter { it.network == Network.CLEAR }.map { it.name to it.url },
+                Network.YGG to entries.filter { it.network == Network.YGG }.map { it.name to it.url },
+            )
+            runOnUiThread {
+                if (!isDestroyed && page == Page.InstancePick(current)) {
+                    renderInstanceRows(list, current, entries)
+                }
+            }
+        }
+    }
+
+    private fun choose() {
+        center(
+            "Belka",
+            "Clearnet — обычный интернет.\n" +
+                "Yggdrasil — сеть поверх интернета: если у вас цензура и белые списки, это ваш единственный вариант.\n\n" +
+                "Аккаунты на этих серверах разные: вход, друзья и переписка не переносятся.\n" +
+                "Сменить сервер можно в любой момент: Настройки → Подключение.",
+            "Clearnet — быстрый вход" to { connectTransport(Network.CLEAR) },
+            "Yggdrasil" to { connectTransport(Network.YGG) },
+        )
+    }
+
+    private fun login() {
+        page = Page.Login
+        val content = card()
+        val name = input("Никнейм")
+        val password = input("Пароль", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val totp = input("Код 2FA", InputType.TYPE_CLASS_NUMBER).apply { visibility = View.GONE }
+        val bootstrap = input("Код первого администратора (если сервер новый)").apply { visibility = View.GONE }
+        val status = text("", 14, BelkaStyle.danger).apply { visibility = View.GONE }
+        brand(content, "Belka", "Твой маленький уголок сети")
+        content.addView(sectionLabel("Вход · ${network.label}" + chosenInstanceName.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty()))
+        name.setAutofillHints(View.AUTOFILL_HINT_USERNAME)
+        password.setAutofillHints(View.AUTOFILL_HINT_PASSWORD)
+        listOf(name, password, totp, bootstrap).forEach(content::addView)
+        val enter = button("Войти", primary = true) {}
+        val register = button("Регистрация") {}
+        fun submit(create: Boolean) {
+            val username = name.text.toString().trim()
+            val pass = password.text.toString()
+            val code = totp.text.toString().trim()
+            val first = bootstrap.text.toString().trim()
+            status.visibility = View.VISIBLE
+            status.setTextColor(BelkaStyle.danger)
+            if (username.isBlank() || pass.isBlank()) { status.text = "Введите ник и пароль"; return }
+            enter.isEnabled = false
+            register.isEnabled = false
+            status.setTextColor(BelkaStyle.muted)
+            status.text = "Подготовка ключей…"
+            request({ api ->
+                val credentials = Identity.credentials(username, pass, create)
+                if (code.isNotBlank()) credentials.put("totp_code", code)
+                if (first.isNotBlank()) credentials.put("bootstrap_code", first)
+                val account = api.post(if (create) "/register" else "/login", credentials) as JSONObject
+                val person = Identity.open(account, pass, pins(api.network, api.baseUrl))
+                runCatching { SavedSession(this, api.network, api.baseUrl).write(
+                    obj("identity" to person.persist(), "cookies" to api.cookiesForStorage())) }
+                person
+            }, onError = { error ->
+                enter.isEnabled = true
+                register.isEnabled = true
+                if ((error as? RequestFailure)?.status == 428) { totp.visibility = View.VISIBLE; totp.requestFocus() }
+                if (create && error.message?.contains("код", true) == true) bootstrap.visibility = View.VISIBLE
+                status.setTextColor(BelkaStyle.danger)
+                status.text = error.message
+            }, done = ::enter)
+        }
+        enter.setOnClickListener { submit(false) }
+        register.setOnClickListener { submit(true) }
+        fullWidth(content, enter)
+        fullWidth(content, register)
+        content.addView(status)
+        fullWidth(content, button("Настройки подключения", icon = BelkaIcon.SETTINGS, action = ::switchNetwork))
+        frame(authScreen(content))
+    }
+
+    private fun <T> request(block: (Connection) -> T, onError: (Exception) -> Unit = { toast(it.message) }, done: (T) -> Unit) {
+        val api = connection ?: return
+        worker.execute {
+            try {
+                val value = block(api)
+                runOnUiThread { if (connection === api && !isDestroyed) done(value) }
+            } catch (error: Exception) {
+                runOnUiThread { if (connection === api && !isDestroyed) onError(error) }
+            }
+        }
+    }
+
+    private fun show(next: Page, remember: Boolean = false) {
+        if (remember && page != next) history.addLast(page)
+        page = next
+        messageAdapter = null
+        messageView = null
+        settingsScroll = null
+        peopleList = null
+        micButton = null
+        earsButton = null
+        cameraButton = null
+        screenButton = null
+        speakerButton = null
+        callLabel = null
+        when (next) {
+            Page.Login -> login()
+            Page.Call -> callPage()
+            is Page.InstancePick -> instancePickPage(next.network)
+            Page.Settings -> settings()
+            is Page.Directory -> directory(next)
+            is Page.Server -> server(next)
+            is Page.Members -> membersPage(next)
+            is Page.Chat -> chat(next)
+        }
+    }
+
+    @Deprecated("Handled by Android’s gesture callback on current versions")
+    override fun onBackPressed() = goBack()
+
+    private fun goBack() {
+        if (history.isNotEmpty()) { show(history.removeLast()); return }
+        if (identity != null && page != Page.Directory("Чаты")) show(Page.Directory("Чаты"))
+        else moveTaskToBack(true)
+    }
+
+    private fun directory(active: Page.Directory) {
+        val content = vertical()
+        header(content, "Belka", subtitle = identity?.username.orEmpty()).addView(networkChip())
+        val tools = vertical().apply { setPadding(dp(16), dp(12), dp(16), dp(6)) }
+        tools.addView(text(active.type, 27, bold = true))
+        content.addView(tools)
+        val list = list(content, "Загружаем…")
+        val menu = navigation(active.type)
+        content.addView(menu)
+        when (active.type) {
+            "Чаты" -> {
+                tools.addView(button("Новая личка", icon = BelkaIcon.ADD) { prompt("Ник собеседника", ::startDm) })
+                tools.addView(button("Новая группа", icon = BelkaIcon.FRIENDS) {
+                    prompt("Название группы") { name ->
+                        request({ it.post("/rooms", obj("name" to name)) as JSONObject }) { room ->
+                            show(Page.Chat(VoicePlace(room.getLong("id"), room.optString("name", name), "group")), true)
+                        }
+                    }
+                })
+                request({ (it.get("/conversations") as JSONArray).objects() }) { rows ->
+                    if (page == active) rows(list, rows.map {
+                        DirectoryRow(it.optString("name", "Беседа"), when (it.optString("kind")) {
+                            "dm" -> "Личная переписка"
+                            "group" -> "Групповая беседа"
+                            else -> "Текстовый канал"
+                        }, BelkaIcon.CHAT)
+                    }, "Чатов пока нет\nНачни с новой личной переписки") { index ->
+                        val row = rows[index]
+                        show(Page.Chat(VoicePlace(row.getLong("id"), row.optString("name", "Беседа"), row.getString("kind"))), true)
+                    }
+                    list.setOnItemLongClickListener { _, _, index, _ ->
+                        val row = rows[index]
+                        confirmDialog("Удалить диалог?", "«${row.optString("name", "Беседа")}» будет удалён с сервера у всех участников.") {
+                            request({ it.delete("/conversations/${row.getLong("id")}") }) {
+                                toast("Диалог удалён")
+                                show(active)
+                            }
+                        }
+                        true
+                    }
+                }
+            }
+            "Друзья" -> {
+                tools.addView(button("Добавить друга", icon = BelkaIcon.ADD) { prompt("Ник друга") { username ->
+                    request({ it.post("/friends/requests", obj("username" to username)) }) { toast("Заявка отправлена") }
+                } })
+                tools.addView(button("Входящие заявки", icon = BelkaIcon.FRIENDS, action = ::friendRequests))
+                val searchRow = horizontal().apply { setPadding(0, dp(8), 0, 0) }
+                val query = input("Поиск людей")
+                searchRow.addView(query, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+                searchRow.addView(button("Найти") {
+                    val encoded = URLEncoder.encode(query.text.toString().trim(), "UTF-8")
+                    request({ (it.get("/users?query=$encoded") as JSONArray).objects() }) { users ->
+                        if (page == active) rows(list, users.map {
+                            DirectoryRow(it.optString("username"), "Открыть профиль", BelkaIcon.FRIENDS, it.optString("avatar_emoji"))
+                        }, "Никого не найдено") { openProfile(users[it].getLong("id"), null, null, "search") }
+                    }
+                })
+                tools.addView(searchRow)
+                request({ (it.get("/friends") as JSONArray).objects() }) { friends ->
+                    if (page == active) rows(list, friends.map {
+                        DirectoryRow(
+                            it.optString("username"),
+                            if (it.optBoolean("online")) "Онлайн" else "Офлайн",
+                            BelkaIcon.FRIENDS, it.optString("avatar_emoji"),
+                        )
+                    }, "Друзей пока нет\nДобавь друга по никнейму") {
+                        val friend = friends[it]
+                        openProfile(friend.getLong("id"), null, friend.optBoolean("online"), "friend")
+                    }
+                }
+            }
+            "Серверы" -> {
+                tools.addView(button("Создать сервер", icon = BelkaIcon.ADD) { prompt("Название сервера") { name ->
+                    request({ it.post("/servers", obj("name" to name)) as JSONObject }) {
+                        show(Page.Server(it.getLong("id"), it.getString("name")), true)
+                    }
+                } })
+                tools.addView(button("Вступить по коду", icon = BelkaIcon.NEXT) { prompt("Код приглашения или ссылка", ::joinByCode) })
+                tools.addView(button("Все серверы", icon = BelkaIcon.SERVERS, action = ::publicServersDialog))
+                request({ (it.get("/servers") as JSONArray).objects() }) { servers ->
+                    if (page == active) rows(list, servers.map {
+                        DirectoryRow(it.getString("name"), "Открыть каналы", BelkaIcon.SERVERS)
+                    }, "Серверов пока нет") {
+                        show(Page.Server(servers[it].getLong("id"), servers[it].getString("name")), true)
+                    }
+                }
+            }
+        }
+        frame(content, menu, list)
+    }
+
+    private fun server(active: Page.Server) {
+        val content = vertical()
+        header(content, active.name, true, "Каналы сервера")
+        val tools = vertical().apply { setPadding(dp(16), dp(10), dp(16), 0) }
+        content.addView(tools)
+        val list = list(content, "Загружаем каналы…")
+        frame(content, returnSpace = list)
+        request({ api ->
+            val channels = (api.get("/servers/${active.id}/channels") as JSONArray).objects()
+            val members = (api.get("/servers/${active.id}/members") as JSONArray).objects()
+            val roles = (api.get("/servers/${active.id}/roles") as JSONArray).objects()
+            val mine = (api.get("/servers") as JSONArray).objects().firstOrNull { it.optLong("id") == active.id }
+            Triple(channels, members, Triple(roles, mine?.optJSONObject("permissions") ?: JSONObject(), mine?.optString("name") ?: active.name))
+        }) { result ->
+            if (page != active) return@request
+            val channels = result.first
+            val members = result.second
+            val roles = result.third.first
+            val perms = result.third.second
+            val myRank = members.firstOrNull { it.optLong("user_id") == identity?.id }?.optInt("rank") ?: 0
+
+            tools.addView(button("Участники", icon = BelkaIcon.FRIENDS) { show(Page.Members(active.id, active.name), true) })
+            tools.addView(button("Роли", icon = BelkaIcon.SETTINGS) { rolesDialog(active, roles, perms, myRank) })
+            if (perms.optBoolean("invite")) tools.addView(button("Пригласить", icon = BelkaIcon.ADD) { createInvite(active) })
+            if (perms.optBoolean("manage_channels")) tools.addView(button("Создать канал", icon = BelkaIcon.HASH) {
+                createChannelPrompt(active) { show(active) }
+            })
+            if (perms.optBoolean("manage_server")) {
+                tools.addView(button("Переименовать сервер", icon = BelkaIcon.SETTINGS) {
+                    prompt("Новое название сервера") { name ->
+                        request({ it.post("/servers/${active.id}", obj("name" to name)) }) {
+                            show(Page.Server(active.id, name)); toast("Сервер переименован")
+                        }
+                    }
+                })
+                tools.addView(button("Удалить сервер") {
+                    confirmDialog("Удалить сервер?", "«${active.name}» и все его каналы будут удалены безвозвратно.") {
+                        request({ it.delete("/servers/${active.id}") }) {
+                            toast("Сервер удалён"); show(Page.Directory("Серверы"))
+                        }
+                    }
+                }.apply { setTextColor(BelkaStyle.danger) })
+            }
+
+            rows(list, channels.map {
+                val voice = it.getString("kind") == "voice"
+                val inVoice = it.optJSONArray("voice_members")?.length() ?: 0
+                DirectoryRow(
+                    it.getString("name"),
+                    if (voice) "Голосовой канал" + if (inVoice > 0) " · $inVoice в голосе" else "" else "Текстовый канал",
+                    if (voice) BelkaIcon.SOUND else BelkaIcon.HASH,
+                )
+            }, "На сервере пока нет каналов") { index ->
+                val row = channels[index]
+                val target = VoicePlace(row.getLong("id"), row.getString("name"), row.getString("kind"), active.id)
+                if (target.kind == "voice") {
+                    calls?.join(target, hasMic())
+                    if (calls?.place?.id == target.id) {
+                        show(Page.Call, true)
+                        if (!hasMic()) askMic()
+                    }
+                } else show(Page.Chat(target), true)
+            }
+            list.setOnItemLongClickListener { _, _, index, _ ->
+                if (!perms.optBoolean("manage_channels") && !perms.optBoolean("manage_server")) return@setOnItemLongClickListener false
+                val channel = channels[index]
+                confirmDialog("Удалить канал?", "«${channel.optString("name")}» и его переписка будут удалены.") {
+                    request({ it.delete("/servers/${active.id}/channels/${channel.getLong("id")}") }) { show(active) }
+                }
+                true
+            }
+        }
+    }
+
+    private fun membersPage(active: Page.Members) {
+        val content = vertical()
+        header(content, active.name, true, "Участники сервера")
+        val list = list(content, "Загружаем участников…")
+        frame(content, returnSpace = list)
+        request({ (it.get("/servers/${active.id}/members") as JSONArray).objects() }) { members ->
+            if (page == active) rows(list, members.map { member ->
+                val roleName = member.optString("role_name").ifBlank { member.optString("role") }
+                DirectoryRow(
+                    member.optString("username"),
+                    "$roleName · ${if (member.optBoolean("online")) "Онлайн" else "Офлайн"}",
+                    BelkaIcon.FRIENDS, member.optString("avatar_emoji"), roleColorOf(member),
+                )
+            }, "Участников пока нет") { index ->
+                val member = members[index]
+                openProfile(member.getLong("user_id"), active.id, member.optBoolean("online"), null)
+            }
+        }
+    }
+
+    private fun createInvite(server: Page.Server) {
+        request({ it.post("/servers/${server.id}/invite", obj("max_uses" to 0, "expires_hours" to 0)) as JSONObject }) { invite ->
+            val code = invite.optString("code")
+            AlertDialog.Builder(this).setTitle("Приглашение на «${server.name}»")
+                .setMessage("Код: $code\n\n${network.url}/?invite=$code")
+                .setPositiveButton("Закрыть", null).show()
+        }
+    }
+
+    private fun createChannelPrompt(server: Page.Server, done: () -> Unit) {
+        val field = input("Название канала")
+        val body = vertical().apply { setPadding(dp(18), dp(8), dp(18), dp(8)); addView(field) }
+        val dialog = AlertDialog.Builder(this).setTitle("Новый канал").setView(body)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Текстовый", null)
+            .setNeutralButton("Голосовой", null).show()
+        fun create(kind: String) {
+            val name = field.text.toString().trim()
+            if (name.isBlank()) { field.error = "Введи название"; return }
+            dialog.dismiss()
+            request({ it.post("/servers/${server.id}/channels", obj("name" to name, "kind" to kind)) }) {
+                toast("Канал создан"); done()
+            }
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { create("text") }
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { create("voice") }
+    }
+
+    private fun rolesDialog(server: Page.Server, roles: List<JSONObject>, perms: JSONObject, myRank: Int) {
+        val canEdit = perms.optBoolean("manage_roles") && myRank > 0
+        val items = roles.map { role ->
+            buildString {
+                append(role.optString("name"))
+                if (role.optInt("rank") >= 1000) append(" · владелец")
+                append(" · ранг ").append(role.optInt("rank"))
+            }
+        }.toTypedArray()
+        val builder = AlertDialog.Builder(this).setTitle("Роли · ${server.name}").setItems(items) { dialog, index ->
+            val role = roles[index]
+            if (canEdit && role.optInt("rank") < 1000 && role.optInt("rank") < myRank) {
+                editRoleDialog(server, role) { show(server) }
+            } else {
+                val granted = role.optJSONObject("permissions")?.let { p ->
+                    PERMISSION_DEFS.filter { p.optBoolean(it.first) }.joinToString { it.second }
+                }.orEmpty().ifBlank { "без прав" }
+                AlertDialog.Builder(this).setTitle(role.optString("name")).setMessage("Права: $granted")
+                    .setPositiveButton("Закрыть", null).show()
+            }
+            dialog.dismiss()
+        }.setNegativeButton("Закрыть", null)
+        if (canEdit) builder.setNeutralButton("Новая роль") { _, _ -> editRoleDialog(server, null) { show(server) } }
+        builder.show()
+    }
+
+    private fun editRoleDialog(server: Page.Server, role: JSONObject?, done: () -> Unit) {
+        val content = vertical().apply { setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        content.addView(sectionLabel("Название"))
+        val name = input("Название роли").apply { setText(role?.optString("name") ?: ""); setSingleLine() }
+        content.addView(name)
+        content.addView(sectionLabel("Цвет").apply { setPadding(0, dp(8), 0, dp(4)) })
+        val color = input("#rrggbb или пусто").apply { setText(role?.optString("color") ?: ""); setSingleLine() }
+        content.addView(color)
+        val swatches = horizontal()
+        listOf("", "#99aab5", "#f0b232", "#e67e22", "#e74c3c", "#2ecc71", "#3498db", "#9b59b6", "#e91e63").forEach { hex ->
+            val dot = View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(if (hex.isEmpty()) BelkaStyle.raised else parseColor(hex) ?: BelkaStyle.raised)
+                    setStroke(dp(1), BelkaStyle.outline)
+                }
+                contentDescription = hex.ifBlank { "Без цвета" }
+                isFocusable = true
+                setOnClickListener { color.setText(hex) }
+            }
+            swatches.addView(dot, LinearLayout.LayoutParams(dp(34), dp(34)).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) })
+        }
+        content.addView(swatches)
+        content.addView(sectionLabel("Ранг").apply { setPadding(0, dp(8), 0, dp(4)) })
+        val rank = input("Ранг", InputType.TYPE_CLASS_NUMBER).apply {
+            setText((if ((role?.optInt("rank") ?: 1) >= 1000) 1 else role?.optInt("rank") ?: 1).toString()); setSingleLine()
+        }
+        content.addView(rank)
+        content.addView(sectionLabel("Права").apply { setPadding(0, dp(8), 0, dp(4)) })
+        val boxes = linkedMapOf<String, CheckBox>()
+        val existing = role?.optJSONObject("permissions") ?: JSONObject()
+        for ((key, label) in PERMISSION_DEFS) {
+            val box = CheckBox(this).apply {
+                text = label; setTextColor(BelkaStyle.ink); isChecked = existing.optBoolean(key)
+            }
+            boxes[key] = box
+            content.addView(box)
+        }
+        if (role != null) fullWidth(content, button("Удалить роль") {
+            confirmDialog("Удалить роль?", "Роль «${role.optString("name")}» будет удалена, люди с ней останутся без неё.") {
+                request({ it.delete("/servers/${server.id}/roles/${role.getLong("id")}") }) {
+                    toast("Роль удалена"); done()
+                }
+            }
+        }.apply { setTextColor(BelkaStyle.danger) })
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(role?.let { "Роль «${it.optString("name")}»" } ?: "Новая роль")
+            .setView(ScrollView(this).apply { addView(content) })
+            .setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null).show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val roleName = name.text.toString().trim()
+            if (roleName.isBlank()) { name.error = "Введи название"; return@setOnClickListener }
+            val permissions = JSONObject()
+            for ((key, box) in boxes) permissions.put(key, box.isChecked)
+            val body = obj(
+                "name" to roleName,
+                "color" to color.text.toString().trim(),
+                "rank" to (rank.text.toString().toIntOrNull() ?: 0),
+                "permissions" to permissions,
+            )
+            request({
+                if (role == null) it.post("/servers/${server.id}/roles", body)
+                else it.post("/servers/${server.id}/roles/${role.getLong("id")}", body)
+            }, onError = { toast(it.message) }) {
+                dialog.dismiss(); toast("Роль сохранена"); done()
+            }
+        }
+    }
+
+    private fun startDm(name: String) {
+        request({ it.post("/dm", obj("username" to name)) as JSONObject }) { room ->
+            show(Page.Chat(VoicePlace(room.getLong("id"), room.optString("name", name), "dm")), true)
+        }
+    }
+
+    private fun joinByCode(text: String) {
+        val code = text.trim().substringAfter("invite=", text.trim()).substringBefore('&').substringAfterLast('/')
+        if (code.isBlank()) { toast("Вставь код или ссылку приглашения"); return }
+        request({ it.post("/invites/${URLEncoder.encode(code, "UTF-8")}/join") as JSONObject }) { server ->
+            toast("Вы вступили на сервер")
+            show(Page.Server(server.getLong("id"), server.getString("name")), true)
+        }
+    }
+
+    private fun publicServersDialog() {
+        request({ (it.get("/public-servers") as JSONArray).objects() }) { servers ->
+            if (servers.isEmpty()) { toast("Серверов пока нет"); return@request }
+            AlertDialog.Builder(this).setTitle("Все серверы Belka")
+                .setItems(servers.map {
+                    "${it.optString("name")} · ${it.optString("owner_name")} · ${it.optInt("member_count")} уч." +
+                        if (it.optBoolean("joined")) " · вы участник" else ""
+                }.toTypedArray()) { dialog, index ->
+                    val server = servers[index]
+                    if (server.optBoolean("joined")) {
+                        dialog.dismiss()
+                        show(Page.Server(server.getLong("id"), server.getString("name")), true)
+                    } else {
+                        request({ it.post("/public-servers/${server.getLong("id")}/join") }) {
+                            dialog.dismiss(); toast("Вы вступили на сервер"); show(Page.Directory("Серверы"))
+                        }
+                    }
+                }.setNegativeButton("Закрыть", null).show()
+        }
+    }
+
+    // У ника никаких значков нет: награды видны только плашками внутри
+    // всплывающего профиля. Здесь остаётся просто имя.
+    private fun userLabel(user: JSONObject): String = user.optString("username")
+
+    private fun parseColor(value: String?): Int? =
+        value?.takeIf { it.matches(Regex("#[0-9a-fA-F]{6}")) }?.let { runCatching { Color.parseColor(it) }.getOrNull() }
+
+    private fun roleColorOf(user: JSONObject): Int =
+        parseColor(user.optString("role_color")) ?: parseColor(user.optJSONObject("role")?.optString("color")) ?: BelkaStyle.ink
+
+    private fun badgePill(icon: String, label: String): View = text("$icon $label", 11, accent, bold = true).apply {
+        letterSpacing = .06f
+        background = shape(BelkaStyle.mix(BelkaStyle.surface, accent, .18f), 12, accent)
+        setPadding(dp(9), dp(6), dp(9), dp(6))
+        layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6); bottomMargin = dp(6) }
+    }
+
+    private fun profileField(container: LinearLayout, title: String, value: String, valueColor: Int = BelkaStyle.ink) {
+        container.addView(sectionLabel(title).apply { setPadding(0, dp(10), 0, dp(4)) })
+        container.addView(text(value, 14, valueColor))
+    }
+
+    // Всплывающий профиль пользователя: ник без значков, награды —
+    // отдельными плашками, поля оформлены как заголовки разделов.
+    private fun openProfile(userId: Long, serverId: Long? = null, online: Boolean? = null, relation: String? = null) {
+        val me = identity ?: return
+        request({ api ->
+            val profile = api.get("/users/$userId/profile${serverId?.let { "?server=$it" } ?: ""}") as JSONObject
+            var ctx: JSONObject? = null
+            if (serverId != null) {
+                val members = (api.get("/servers/$serverId/members") as JSONArray).objects()
+                val roles = (api.get("/servers/$serverId/roles") as JSONArray).objects()
+                val mine = (api.get("/servers") as JSONArray).objects().firstOrNull { it.optLong("id") == serverId }
+                val myRow = members.firstOrNull { it.optLong("user_id") == me.id }
+                val targetRow = members.firstOrNull { it.optLong("user_id") == userId }
+                ctx = obj(
+                    "roles" to JSONArray(roles),
+                    "perms" to (mine?.optJSONObject("permissions") ?: JSONObject()),
+                    "myRank" to (myRow?.optInt("rank") ?: 0),
+                    "targetRank" to (targetRow?.optInt("rank") ?: 0),
+                    "targetRoleText" to (targetRow?.optString("role") ?: ""),
+                    "targetRoleId" to (targetRow?.optLong("role_id") ?: 0L),
+                )
+            }
+            obj("profile" to profile, "ctx" to ctx)
+        }) { result ->
+            showProfile(result.getJSONObject("profile"), result.optJSONObject("ctx"), serverId, online, relation)
+        }
+    }
+
+    private fun showProfile(profile: JSONObject, ctx: JSONObject?, serverId: Long?, online: Boolean?, relation: String?) {
+        val me = identity ?: return
+        val userId = profile.optLong("id")
+        val username = profile.optString("username")
+        val isSelf = userId == me.id
+        val badges = profile.optString("badge").split('+').filter(String::isNotBlank)
+        val content = vertical().apply { setPadding(dp(18), dp(14), dp(18), dp(10)) }
+
+        val head = horizontal()
+        head.addView(avatar(username, profile.optString("avatar_emoji"), BelkaIcon.FRIENDS, 50))
+        val roleColor = parseColor(profile.optJSONObject("role")?.optString("color"))
+        head.addView(vertical().apply {
+            setPadding(dp(12), 0, 0, 0)
+            addView(text(username, 19, roleColor ?: BelkaStyle.ink, bold = true).apply { limitLine() })
+            val sub = buildString {
+                if (profile.has("id")) append('#').append(userId)
+                if (online != null) append(" · ").append(if (online) "Онлайн" else "Офлайн")
+            }
+            if (sub.isNotBlank()) addView(text(sub, 12, BelkaStyle.muted))
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        content.addView(head)
+
+        if (badges.isNotEmpty() || profile.optBoolean("is_admin")) {
+            val row = horizontal().apply { gravity = Gravity.START; setPadding(0, dp(10), 0, dp(2)) }
+            if ("artist" in badges) row.addView(badgePill("🎵", "Артист"))
+            if ("sponsor" in badges) row.addView(badgePill("💱", "Спонсор"))
+            if (profile.optBoolean("is_admin")) row.addView(badgePill("🛡️", "Администратор"))
+            content.addView(row)
+        }
+
+        val common = profile.optJSONArray("shared_servers")?.objects()
+            ?.joinToString { it.optString("name") }.orEmpty().ifBlank { "Нет" }
+        val created = profile.optLong("created_at")
+        val createdText = if (created > 0) SimpleDateFormat("dd.MM.yyyy", Locale("ru", "RU")).format(Date(created * 1000)) else "—"
+
+        var dialog: AlertDialog? = null
+        fun refresh() {
+            dialog?.dismiss()
+            openProfile(userId, serverId, online, relation)
+        }
+
+        if (isSelf) {
+            content.addView(sectionLabel("О себе").apply { setPadding(0, dp(12), 0, dp(4)) })
+            val bio = input("О себе").apply {
+                setText(profile.optString("bio"))
+                filters = arrayOf(InputFilter.LengthFilter(100))
+                maxLines = 3
+            }
+            content.addView(bio)
+            var policy = profile.optString("dm_policy").ifBlank { "all" }
+            val policyRow = horizontal()
+            fun policyButton(label: String, value: String): Button = button(label, primary = policy == value) {
+                policy = value
+                policyRow.removeAllViews()
+                policyRow.addView(policyButton("Все могут писать", "all"))
+                policyRow.addView(policyButton("Только друзья", "friends"))
+            }
+            policyRow.addView(policyButton("Все могут писать", "all"))
+            policyRow.addView(policyButton("Только друзья", "friends"))
+            content.addView(sectionLabel("Личные сообщения").apply { setPadding(0, dp(8), 0, dp(4)) })
+            content.addView(policyRow)
+            fullWidth(content, button("Сохранить профиль", primary = true) {
+                val currentPolicy = policy
+                request({ it.post("/profile", obj("bio" to bio.text.toString(), "dm_policy" to currentPolicy)) }) {
+                    toast("Профиль сохранён")
+                    show(page)
+                    dialog?.dismiss()
+                }
+            })
+            if ("artist" !in badges) fullWidth(content, button("Подать заявку на значок артиста") {
+                prompt("Ссылка на вашу работу") { url -> prompt("Чем вы занимаетесь (необязательно)") { note ->
+                    request({ it.post("/badge/request", obj("url" to url, "note" to note, "kind" to "artist")) }) {
+                        toast("Заявка отправлена админам"); dialog?.dismiss()
+                    }
+                } }
+            })
+            if ("sponsor" in badges) content.addView(text("Спонсор Belka", 13, BelkaStyle.muted))
+        } else {
+            profileField(content, "О себе", profile.optString("bio").ifBlank { "Пока ничего не рассказал о себе." })
+            profile.optJSONObject("role")?.let {
+                profileField(content, "Роль на сервере", it.optString("name"), parseColor(it.optString("color")) ?: BelkaStyle.ink)
+            }
+            profileField(content, "Общие серверы", common)
+            profileField(content, "Дата регистрации", createdText)
+            profile.optString("badge_url").takeIf { it.startsWith("http") }?.let { url ->
+                fullWidth(content, button("Ссылка артиста") { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } })
+            }
+            fullWidth(content, button("Написать", primary = true) { dialog?.dismiss(); startDm(username) })
+            if (relation == "friend") fullWidth(content, button("Удалить из друзей") {
+                AlertDialog.Builder(this).setTitle("Удалить из друзей?")
+                    .setMessage("$username будет удалён из списка друзей.")
+                    .setPositiveButton("Удалить") { _, _ ->
+                        request({ it.delete("/friends/$userId") }) { dialog?.dismiss(); show(page); toast("Друг удалён") }
+                    }.setNegativeButton("Отмена", null).show()
+            })
+            if (relation == "search") fullWidth(content, button("Добавить в друзья") {
+                request({ it.post("/friends/requests", obj("username" to username)) }) {
+                    toast("Заявка отправлена"); dialog?.dismiss()
+                }
+            })
+
+            if (serverId != null && ctx != null) {
+                val perms = ctx.optJSONObject("perms") ?: JSONObject()
+                val myRank = ctx.optInt("myRank")
+                val targetRank = ctx.optInt("targetRank")
+                val targetRoleText = ctx.optString("targetRoleText")
+                val owner = targetRoleText == "owner"
+                val canTouch = myRank == 1000 || targetRank < myRank
+                if (perms.optBoolean("manage_roles") && !owner && canTouch) {
+                    fullWidth(content, button("Назначить роль") {
+                        val roles = (0 until ctx.optJSONArray("roles").length()).map { ctx.optJSONArray("roles").getJSONObject(it) }
+                        val names = (listOf("Без роли") + roles.map { it.optString("name") }).toTypedArray()
+                        AlertDialog.Builder(this).setTitle("Роль $username").setItems(names) { _, index ->
+                            val roleId: Long? = if (index == 0) null else roles[index - 1].optLong("id")
+                            request({ it.post("/servers/$serverId/members/$userId/role", obj("role_id" to roleId)) }) {
+                                toast("Роль обновлена"); refresh()
+                            }
+                        }.setNegativeButton("Отмена", null).show()
+                    })
+                }
+                fun moderate(action: String, label: String, danger: Boolean) {
+                    fullWidth(content, button(label, primary = !danger) {
+                        AlertDialog.Builder(this).setTitle(label)
+                            .setMessage("Действие для $username на сервере.")
+                            .setPositiveButton("Подтвердить") { _, _ ->
+                                request({ it.post("/servers/$serverId/members/$userId", obj("action" to action)) }) {
+                                    toast("Готово"); refresh()
+                                }
+                            }.setNegativeButton("Отмена", null).show()
+                    }.apply { if (danger) setTextColor(BelkaStyle.danger) })
+                }
+                if (targetRoleText == "banned" && perms.optBoolean("ban") && canTouch) {
+                    moderate("unban", "Разблокировать", false)
+                } else if (!owner && canTouch) {
+                    if (perms.optBoolean("kick")) moderate("kick", "Выгнать с сервера", true)
+                    if (perms.optBoolean("ban")) moderate("ban", "Заблокировать на сервере", true)
+                }
+            }
+
+            if (profile.optBoolean("viewer_is_admin")) {
+                content.addView(sectionLabel("Администрирование").apply { setPadding(0, dp(12), 0, dp(4)) })
+                if ("artist" in badges) fullWidth(content, button("Снять значок артиста") {
+                    confirmDialog("Снять значок артиста?", "У $username будет снят значок артиста.") {
+                        request({ it.post("/admin/users/$userId/badge", obj("kind" to "artist")) }) { toast("Значок снят"); refresh() }
+                    }
+                }.apply { setTextColor(BelkaStyle.danger) })
+                if ("sponsor" in badges) fullWidth(content, button("Снять значок спонсора") {
+                    confirmDialog("Снять значок спонсора?", "У $username будет снят значок спонсора.") {
+                        request({ it.post("/admin/users/$userId/badge", obj("kind" to "sponsor")) }) { toast("Значок снят"); refresh() }
+                    }
+                }.apply { setTextColor(BelkaStyle.danger) })
+                if (!profile.optBoolean("is_admin")) fullWidth(content, button("Сделать администратором") {
+                    prompt("Напиши ДА_СДЕЛАТЬ_АДМИНИСТРАТОРОМ") { typed ->
+                        if (typed.trim() != "ДА_СДЕЛАТЬ_АДМИНИСТРАТОРОМ") { toast("Текст подтверждения не совпал"); return@prompt }
+                        request({ it.post("/admin/users/$userId/grant-admin", obj("confirm" to typed.trim())) }) {
+                            toast("$username теперь администратор"); refresh()
+                        }
+                    }
+                })
+                if (!profile.optBoolean("is_admin")) fullWidth(content, button("Удалить аккаунт") {
+                    prompt("Введи никнейм $username для подтверждения") { typed ->
+                        if (typed != username) { toast("Никнейм не совпал"); return@prompt }
+                        confirmDialog("Удалить аккаунт?", "$username будет удалён безвозвратно.") {
+                            request({ it.delete("/admin/users/$userId") }) {
+                                dialog?.dismiss(); toast("Аккаунт удалён"); show(page)
+                            }
+                        }
+                    }
+                }.apply { setTextColor(BelkaStyle.danger) })
+            }
+        }
+
+        dialog = AlertDialog.Builder(this).setView(ScrollView(this).apply { addView(content) })
+            .setNegativeButton("Закрыть", null).show()
+        dialog.window?.setBackgroundDrawable(InsetDrawable(shape(BelkaStyle.raised, 18, BelkaStyle.outline), dp(12)))
+    }
+
+    private fun confirmDialog(title: String, message: String, action: () -> Unit) {
+        val dialog = AlertDialog.Builder(this).setTitle(title).setMessage(message)
+            .setPositiveButton("Подтвердить", null).setNegativeButton("Отмена", null).show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { dialog.dismiss(); action() }
+    }
+
+    private fun friendRequests() {
+        request({ (it.get("/friends/requests") as JSONArray).objects() }) { invites ->
+            if (invites.isEmpty()) { toast("Заявок нет"); return@request }
+            AlertDialog.Builder(this).setTitle("Заявки").setItems(invites.map { it.optString("username") }.toTypedArray()) { _, index ->
+                val row = invites[index]
+                AlertDialog.Builder(this).setMessage("Принять заявку от ${row.optString("username")}?")
+                    .setPositiveButton("Принять") { _, _ ->
+                        request({ it.post("/friends/requests/${row.getLong("id")}/accept") }) { show(page) }
+                    }.setNegativeButton("Отклонить") { _, _ ->
+                        request({ it.post("/friends/requests/${row.getLong("id")}/decline") }) { show(page) }
+                    }.show()
+            }.setNegativeButton("Закрыть", null).show()
+        }
+    }
+
+    private fun chat(active: Page.Chat) {
+        val content = vertical()
+        val top = header(content, active.place.name, true, "Зашифрованная беседа")
+        if (active.place.kind == "group") top.addView(iconButton(BelkaIcon.ADD, "Пригласить в комнату") {
+            prompt("Ник пользователя") { username ->
+                request({ it.post("/rooms/${active.place.id}/members", obj("username" to username)) }) {
+                    toast("$username добавлен(а) в комнату")
+                }
+            }
+        })
+        if (active.place.kind in listOf("dm", "group")) top.addView(iconButton(BelkaIcon.PHONE, "Позвонить") {
+            val client = calls ?: return@iconButton
+            if (client.place?.id == active.place.id) show(Page.Call, true)
+            else if (client.place != null) toast("Сначала выйди из текущего звонка")
+            else request({ (it.get("/calls") as JSONArray).objects().any { row -> row.getLong("id") == active.place.id } }) { running ->
+                if (running) { client.join(active.place, hasMic(), true); show(Page.Call, true) }
+                else client.ring(active.place)
+                if (!hasMic()) askMic()
+            }
+        })
+        val list = list(content, "Загружаем сообщения…").apply {
+            setStackFromBottom(true)
+            transcriptMode = ListView.TRANSCRIPT_MODE_NORMAL
+            selector = ColorDrawable(Color.TRANSPARENT)
+        }
+        val adapter = object : ArrayAdapter<ChatMessage>(this, android.R.layout.simple_list_item_1) {
+            override fun isEnabled(position: Int) = false
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                ((convertView as? MessageBubble) ?: MessageBubble()).apply { bind(requireNotNull(getItem(position))) }
+        }
+        list.adapter = adapter
+        messageView = list
+        messageAdapter = adapter
+        val compose = dock().apply { gravity = Gravity.BOTTOM }
+        val draft = input("Сообщение", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply {
+            maxLines = 4
+        }
+        compose.addView(draft, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+        val attach = iconButton(BelkaIcon.PAPERCLIP, "Прикрепить файл") {
+            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "*/*"
+                addCategory(Intent.CATEGORY_OPENABLE)
+            }
+            runCatching { startActivityForResult(intent, 21) }.onFailure { toast("Нет выбора файла на устройстве") }
+        }
+        // Прикрепление показываем в обеих сетях: на Yggdrasil заливка идёт
+        // обычным интернетом устройства мимо ноды и может не заработать —
+        // тогда FileShare честно скажет, что файлообменники недоступны.
+        compose.addView(attach, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(8) })
+        // Голосовое сообщение — только личка: сервер не принимает их в группы/каналы.
+        val voiceButton = iconButton(BelkaIcon.MIC, "Голосовое сообщение (до 30 секунд)") { startVoiceRecord() }
+        if (active.place.kind == "dm") {
+            compose.addView(voiceButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(8) })
+        }
+        val send = iconButton(BelkaIcon.SEND, "Отправить", primary = true) {}
+        send.setOnClickListener {
+            val person = identity ?: return@setOnClickListener
+            val raw = draft.text.toString()
+            val value = raw.trim()
+            if (value.isBlank()) return@setOnClickListener
+            if (value.codePointCount(0, value.length) > network.limit) {
+                toast("Не больше ${network.limit} символов"); return@setOnClickListener
+            }
+            send.isEnabled = false
+            val room = active.place.id
+            request({ api ->
+                val keys = api.get("/conversations/$room/keys") as JSONArray
+                api.post("/conversations/$room/messages", obj("payload" to person.encrypt(room, value, keys)))
+            }, onError = { send.isEnabled = true; toast(it.message) }) {
+                if (draft.text.toString() == raw) draft.text.clear()
+                send.isEnabled = true
+                reloadChat()
+            }
+        }
+        compose.addView(send)
+        val voiceBar = horizontal().apply {
+            visibility = View.GONE
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val voiceTime = text("● 0:00 / 0:30", 14, BelkaStyle.danger, bold = true)
+        voiceBar.addView(voiceTime, LinearLayout.LayoutParams(0, -2, 1f))
+        voiceBar.addView(button("Отмена") { finishVoiceRecord(false) })
+        voiceBar.addView(button("Отправить") { finishVoiceRecord(true) }.apply { setTextColor(accent) })
+        voiceBarView = voiceBar
+        voiceTimerView = voiceTime
+        content.addView(voiceBar)
+        content.addView(compose)
+        frame(content, compose, list)
+        startChatDots(list)
+        reloadChat()
+    }
+
+    private fun fmtVoiceDur(sec: Int): String = "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
+
+    private fun parseVoiceMarker(body: String): Pair<Long, Int>? {
+        val raw = body.trim()
+        if (!raw.startsWith("{\"belka-voice\"")) return null
+        return runCatching {
+            val o = JSONObject(raw)
+            val id = o.optLong("belka-voice")
+            if (id > 0) id to o.optInt("dur") else null
+        }.getOrNull()
+    }
+
+    private fun startVoiceRecord() {
+        if (voiceRecorder != null) return
+        val place = (page as? Page.Chat)?.place ?: return
+        if (place.kind != "dm") {
+            toast("Голосовые сообщения доступны только в личных сообщениях")
+            return
+        }
+        if (!hasMic()) {
+            askMic()
+            return
+        }
+        val useOpus = android.os.Build.VERSION.SDK_INT >= 29
+        val file = java.io.File(cacheDir, "voice-${System.currentTimeMillis()}.${if (useOpus) "ogg" else "m4a"}")
+        val recorder = MediaRecorder()
+        try {
+            recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+            recorder.setOutputFormat(if (useOpus) MediaRecorder.OutputFormat.OGG else MediaRecorder.OutputFormat.THREE_GPP)
+            recorder.setAudioEncoder(if (useOpus) MediaRecorder.AudioEncoder.OPUS else MediaRecorder.AudioEncoder.AAC)
+            recorder.setAudioSamplingRate(24000)
+            recorder.setAudioChannels(1)
+            recorder.setAudioEncodingBitRate(32000)
+            recorder.setMaxDuration(30_000)
+            recorder.setOutputFile(file.absolutePath)
+            recorder.prepare()
+            recorder.start()
+        } catch (error: Exception) {
+            toast("Запись голосового не удалась: ${error.message}")
+            runCatching { recorder.release() }
+            file.delete()
+            return
+        }
+        voiceRecorder = recorder
+        voiceFile = file
+        voiceStartedAt = android.os.SystemClock.elapsedRealtime()
+        voiceBarView?.visibility = View.VISIBLE
+        val runnable = object : Runnable {
+            override fun run() {
+                if (voiceRecorder == null) return
+                val sec = ((android.os.SystemClock.elapsedRealtime() - voiceStartedAt) / 1000).toInt()
+                if (sec >= 30) { finishVoiceRecord(true); return }
+                voiceTimerView?.text = "● ${fmtVoiceDur(sec)} / 0:30"
+                mainHandler.postDelayed(this, 200)
+            }
+        }
+        voiceTimerRunnable = runnable
+        mainHandler.post(runnable)
+    }
+
+    private fun finishVoiceRecord(sendIt: Boolean) {
+        val recorder = voiceRecorder ?: return
+        voiceRecorder = null
+        voiceTimerRunnable?.let { mainHandler.removeCallbacks(it) }
+        voiceTimerRunnable = null
+        voiceBarView?.visibility = View.GONE
+        runCatching { recorder.stop() }
+        runCatching { recorder.release() }
+        val file = voiceFile
+        voiceFile = null
+        if (file == null) return
+        if (!sendIt) {
+            file.delete()
+            return
+        }
+        val dur = (((android.os.SystemClock.elapsedRealtime() - voiceStartedAt) / 1000).toInt()).coerceIn(1, 30)
+        val person = identity ?: run { file.delete(); return }
+        val place = (page as? Page.Chat)?.place ?: run { file.delete(); return }
+        val bytes = runCatching { file.readBytes() }.getOrNull()
+        val mime = if (file.name.endsWith(".ogg")) "audio/ogg" else "audio/mp4"
+        file.delete()
+        if (bytes == null || bytes.isEmpty()) {
+            toast("Голосовое не записалось")
+            return
+        }
+        val room = place.id
+        request({ api ->
+            val voiceId = api.uploadVoice(bytes, room, dur, mime)
+            val keys = api.get("/conversations/$room/keys") as JSONArray
+            api.post(
+                "/conversations/$room/messages",
+                obj(
+                    "payload" to person.encrypt(room, "{\"belka-voice\":$voiceId,\"dur\":$dur}", keys),
+                    // Сервер по этому полю привязывает голосовое к сообщению и
+                    // удалит само сообщение после прослушивания.
+                    "voice_id" to voiceId,
+                ),
+            )
+        }, onError = { toast("Голосовое не отправилось: ${it.message}") }) {
+            reloadChat()
+        }
+    }
+
+    /** Останавливает и отпускает текущий голосовой плеер; безопасно вызывать повторно. */
+    private fun stopVoicePlayer() {
+        val player = voicePlayer
+        voicePlayer = null
+        voicePlayingId = -1
+        voicePrepared = false
+        runCatching { player?.release() }
+        voiceTmpFile?.let { runCatching { it.delete() } }
+        voiceTmpFile = null
+    }
+
+    /** Долгое нажатие по сообщению: подтверждение и удаление с сервера у всех. */
+    private fun confirmDeleteMessage(item: ChatMessage): Boolean {
+        if (item.id <= 0 || !(item.own || isAdmin)) return false
+        if (isFinishing || isDestroyed) return false
+        val convId = (page as? Page.Chat)?.place?.id ?: return false
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Удалить сообщение?")
+            .setMessage("Сообщение будет удалено у всех участников на сервере.")
+            .setPositiveButton("Удалить") { _, _ ->
+                request(
+                    { it.delete("/conversations/$convId/messages/${item.id}") },
+                    onError = { toast(it.message) },
+                ) { reloadChat() }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(BelkaStyle.danger)
+        return true
+    }
+
+    // ── Обновления: сверка версии с сервером, скачивание и установка ──────
+
+    private fun currentVersionCode(): Long = runCatching {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode
+        else @Suppress("DEPRECATION") info.versionCode.toLong()
+    }.getOrDefault(0L)
+
+    private fun currentVersionName(): String = runCatching {
+        packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+    }.getOrDefault("")
+
+    private fun updateAvailable(): Boolean = updateLatestCode > currentVersionCode()
+
+    private fun updateStatusText(): String {
+        val cur = "${currentVersionName()} (${currentVersionCode()})"
+        return when {
+            !updateChecked -> "Сейчас: $cur. Нажми «Проверить обновления», чтобы свериться с сервером."
+            updateAvailable() -> "Доступна новая версия: $updateLatestName ($updateLatestCode). Сейчас у тебя $cur."
+            else -> "У тебя последняя версия: $cur."
+        }
+    }
+
+    private fun refreshUpdateViews() {
+        updateStatusView?.text = updateStatusText()
+        updateActionButton?.apply {
+            val newer = updateAvailable()
+            isEnabled = newer
+            text = if (newer) "Обновить приложение до $updateLatestName" else "Обновить приложение"
+        }
+    }
+
+    private fun checkForUpdate(manual: Boolean) {
+        if (connection == null) {
+            if (manual) toast("Сначала войди в аккаунт")
+            return
+        }
+        updateStatusView?.text = "Проверяем обновления…"
+        request({
+            (it.get("/updates/android") as? JSONObject) ?: error("Сервер не ответил версией")
+        }, onError = { error ->
+            updateChecked = false
+            refreshUpdateViews()
+            if (manual) toast("Не удалось проверить обновления: ${error.message}")
+        }) { info ->
+            updateLatestCode = info.optLong("versionCode")
+            updateLatestName = info.optString("versionName")
+            updateLatestSha = info.optString("sha256")
+            updateLatestSize = info.optLong("size")
+            updateChecked = true
+            refreshUpdateViews()
+            when {
+                !updateAvailable() -> if (manual) toast("У тебя последняя версия: ${currentVersionName()}")
+                else -> {
+                    val dismissed = prefs.getLong("updateDismissedCode", 0)
+                    if ((manual || dismissed < updateLatestCode) && !updatePromptShown) showUpdateDialog()
+                }
+            }
+        }
+    }
+
+    private fun showUpdateDialog() {
+        if (isFinishing || isDestroyed || updatePromptShown) return
+        updatePromptShown = true
+        AlertDialog.Builder(this)
+            .setTitle("Вышло обновление Belka")
+            .setMessage("Доступна версия $updateLatestName ($updateLatestCode). Сейчас у тебя ${currentVersionName()} (${currentVersionCode()}). Обновить прямо сейчас?")
+            .setPositiveButton("Обновить") { _, _ -> startUpdateFlow() }
+            .setNegativeButton("Позже") { _, _ ->
+                prefs.edit().putLong("updateDismissedCode", updateLatestCode).apply()
+            }
+            .show()
+    }
+
+    private fun startUpdateFlow() {
+        if (!updateAvailable()) {
+            toast("У тебя последняя версия")
+            return
+        }
+        if (!packageManager.canRequestPackageInstalls()) {
+            updatePendingInstall = true
+            runCatching {
+                startActivity(
+                    Intent(
+                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:$packageName"),
+                    )
+                )
+            }.onFailure { toast("Открой настройки телефона и разреши установку из Belka") }
+            toast("Разреши Belka устанавливать обновления")
+            return
+        }
+        startUpdateDownload()
+    }
+
+    private fun startUpdateDownload() {
+        val api = connection ?: run { toast("Нет соединения с сервером"); return }
+        if (updateDownloading) return
+        updateDownloading = true
+        updateCancel = false
+        val bar = android.widget.ProgressBar(this, null, android.R.style.Widget_ProgressBar_Horizontal)
+            .apply { max = 100 }
+        val status = text(
+            if (updateLatestSize > 0) "0 МБ из ${updateLatestSize / 1048576} МБ" else "Скачивание…",
+            13, BelkaStyle.muted,
+        )
+        val body = vertical().apply {
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(bar)
+            addView(status)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Скачивание обновления $updateLatestName")
+            .setView(body)
+            .setNegativeButton("Отменить") { _, _ -> updateCancel = true }
+            .setCancelable(false)
+            .show()
+        val dest = File(cacheDir, UpdateApkProvider.FILE_NAME)
+        worker.execute {
+            val result = runCatching {
+                val ok = api.downloadFile("/updates/android/belka.apk", dest, { updateCancel }) { done, total ->
+                    runOnUiThread {
+                        if (total > 0) bar.progress = (done * 100 / total).toInt().coerceIn(0, 100)
+                        status.text = if (total > 0) "${done / 1048576} МБ из ${total / 1048576} МБ" else "Скачивание…"
+                    }
+                }
+                if (!ok || updateCancel) return@runCatching false
+                if (updateLatestSha.isNotBlank()) {
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    dest.inputStream().use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            digest.update(buffer, 0, read)
+                        }
+                    }
+                    val hex = digest.digest().joinToString("") { "%02x".format(it) }
+                    check(hex.equals(updateLatestSha, ignoreCase = true)) { "Контрольная сумма APK не совпала" }
+                }
+                true
+            }
+            runOnUiThread {
+                updateDownloading = false
+                runCatching { dialog.dismiss() }
+                when {
+                    updateCancel -> {
+                        dest.delete()
+                        toast("Загрузка обновления отменена")
+                    }
+                    result.isSuccess && result.getOrDefault(false) -> installUpdateApk(dest)
+                    else -> {
+                        dest.delete()
+                        toast("Не удалось скачать обновление: ${result.exceptionOrNull()?.message.orEmpty()}")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun installUpdateApk(file: File) {
+        runCatching {
+            val uri = Uri.parse("content://${UpdateApkProvider.AUTHORITY}/${UpdateApkProvider.FILE_NAME}")
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(intent)
+        }.onFailure { toast("Не удалось открыть установщик: ${it.message}") }
+    }
+
+    private fun playVoiceMessage(id: Long, messageId: Long, buttonView: Button) {
+        val active = voicePlayer
+        if (active != null && voicePlayingId == id) {
+            // Пауза/продолжение: плеер мог не подготовиться (prepareAsync) или
+            // уйти в Error — голый start()/isPlaying() там бросает IllegalStateException.
+            runCatching {
+                if (active.isPlaying) {
+                    active.pause()
+                    if (buttonView.tag as? Long == id) buttonView.text = "▶"
+                } else if (voicePrepared) {
+                    active.start()
+                    if (buttonView.tag as? Long == id) buttonView.text = "⏸"
+                }
+            }.onFailure {
+                stopVoicePlayer()
+                if (buttonView.tag as? Long == id) buttonView.text = "▶"
+                toast("Не удалось проиграть голосовое")
+            }
+            return
+        }
+        val cached = voiceCache[id]
+        if (cached != null) {
+            playVoiceBytes(id, messageId, cached, buttonView)
+            return
+        }
+        request({ it.getBytes("/voice-messages/$id") }, onError = {
+            listenedVoices.add(id)
+            if (buttonView.tag as? Long == id) {
+                buttonView.text = "✓"
+                buttonView.isEnabled = false
+            }
+            toast("Голосовое удалено после прослушивания")
+        }) { bytes ->
+            voiceCache[id] = bytes
+            // Кэш голосовых в RAM не бездонный: держим только последние записи.
+            if (voiceCache.size > 12) voiceCache.keys.filter { it != id }.take(voiceCache.size - 12)
+                .forEach { voiceCache.remove(it) }
+            playVoiceBytes(id, messageId, bytes, buttonView)
+        }
+    }
+
+    private fun playVoiceBytes(id: Long, messageId: Long, bytes: ByteArray, buttonView: Button) {
+        stopVoicePlayer()
+        val tmp = java.io.File(cacheDir, "voice-play-$id.bin")
+        voiceTmpFile = tmp
+        runCatching {
+            tmp.writeBytes(bytes)
+            val player = MediaPlayer()
+            voicePlayer = player
+            voicePlayingId = id
+            voicePrepared = false
+            player.setDataSource(tmp.absolutePath)
+            player.setOnPreparedListener { mp ->
+                if (voicePlayer !== mp) { runCatching { mp.release() }; return@setOnPreparedListener }
+                voicePrepared = true
+                runCatching { mp.start() }
+                    .onFailure { runCatching { mp.release() } }
+                if (buttonView.tag as? Long == id) buttonView.text = "⏸"
+            }
+            player.setOnCompletionListener {
+                if (voicePlayer !== it) { runCatching { it.release() }; return@setOnCompletionListener }
+                voicePlayer = null
+                voicePlayingId = -1
+                voicePrepared = false
+                runCatching { it.release() }
+                runCatching { tmp.delete() }
+                if (voiceTmpFile === tmp) voiceTmpFile = null
+                voiceCache.remove(id)
+                listenedVoices.add(id)
+                if (buttonView.tag as? Long == id) {
+                    buttonView.text = "✓"
+                    buttonView.isEnabled = false
+                }
+                // Дослушал до конца: сервер удалит файл, голосовое и само сообщение.
+                request({ api -> api.post("/voice-messages/$id/listened", obj("message_id" to messageId)) }, onError = {}) { }
+            }
+            player.setOnErrorListener { p, _, _ ->
+                if (voicePlayer === p) {
+                    voicePlayer = null
+                    voicePlayingId = -1
+                    voicePrepared = false
+                    runCatching { tmp.delete() }
+                    if (voiceTmpFile === tmp) voiceTmpFile = null
+                    if (buttonView.tag as? Long == id) {
+                        buttonView.text = "▶"
+                        buttonView.isEnabled = true
+                    }
+                    toast("Не удалось проиграть голосовое")
+                }
+                runCatching { p.release() }
+                true
+            }
+            // prepareAsync: синхронный prepare() на UI-потоке вешал интерфейс
+            // на webm/opus с части устройств — выглядело как краш при прослушивании.
+            player.prepareAsync()
+        }.onFailure {
+            stopVoicePlayer()
+            toast("Не удалось проиграть голосовое")
+        }
+    }
+
+    /** Пока диалог грузится — точки в пустом списке оживают, как на сайте. */
+    private fun startChatDots(list: ListView) {
+        stopChatDots()
+        var step = 0
+        val runnable = object : Runnable {
+            override fun run() {
+                if (messageAdapter?.isEmpty != true) return
+                step = (step + 1) % 3
+                (list.emptyView as? TextView)?.text =
+                    "Подождите, диалог загружается" + ".".repeat(step + 1)
+                mainHandler.postDelayed(this, 450)
+            }
+        }
+        chatDotsRunnable = runnable
+        mainHandler.postDelayed(runnable, 450)
+    }
+
+    private fun stopChatDots() {
+        chatDotsRunnable?.let { mainHandler.removeCallbacks(it) }
+        chatDotsRunnable = null
+    }
+
+    private fun reloadChat() {
+        val active = page as? Page.Chat ?: return
+        val person = identity ?: return
+        val adapter = messageAdapter ?: return
+        if (refreshing) { refreshAgain = true; return }
+        refreshing = true
+        val refresh = {
+            stopChatDots()
+            refreshing = false
+            if (refreshAgain) { refreshAgain = false; reloadChat() }
+        }
+        request({ api ->
+            (api.get("/conversations/${active.place.id}/messages") as JSONArray).objects().map { row ->
+                val text = runCatching { person.decrypt(row) }.getOrElse { "Не удалось расшифровать: ${it.message.orEmpty()}" }
+                ChatMessage(
+                    userLabel(row), text, row.optLong("created_at"), row.optLong("user_id") == person.id,
+                    row.optLong("user_id"), roleColorOf(row), active.place.server, row.optLong("id"),
+                )
+            }
+        }, onError = { toast(it.message); refresh() }) { messages ->
+            if (page == active && messageAdapter === adapter) {
+                val list = messageView
+                val bottom = adapter.isEmpty || list?.lastVisiblePosition == adapter.count - 1
+                (list?.emptyView as? TextView)?.text = "Сообщений пока нет\nНачни переписку"
+                adapter.setNotifyOnChange(false)
+                adapter.clear()
+                adapter.addAll(messages)
+                adapter.notifyDataSetChanged()
+                if (bottom && messages.isNotEmpty()) list?.setSelection(messages.lastIndex)
+            }
+            refresh()
+        }
+    }
+
+    /**
+     * Кадр видео приходит с сокетного потока OkHttp сырыми байтами JPEG:
+     * декодируем там же, а на UI кладём только новейший кадр ключа (см. offerFrame).
+     * Всё остальное в event() трогает вьюхи/сервисы и обязано идти с главного потока.
+     */
+    private fun handleVideoFrame(userId: Long, kind: Int, bytes: ByteArray) {
+        if (userId == 0L || (kind != 1 && kind != 2)) return
+        // Плейтов не видно вне страницы звонка: декодировать JPEG впустую
+        // (батарея/CPU) не нужно — при входе в звонок кадры придут заново.
+        if (page != Page.Call) return
+        val bitmap = try {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } catch (_: Exception) {
+            null
+        } catch (_: OutOfMemoryError) {
+            null
+        } ?: return
+        offerFrame(userId * 10 + kind, userId, kind, bitmap)
+    }
+
+    /** Кладёт кадр в pending и ставит один UI-runnable на ключ: устаревшие кадры схлопываются. */
+    private fun offerFrame(key: Long, userId: Long, kind: Int, bitmap: android.graphics.Bitmap) {
+        val replaced = pendingFrames.put(key, bitmap)
+        // Заменённый pending ещё не показывался — его битмап можно сразу отпустить.
+        if (replaced != null && replaced !== bitmap) runCatching { replaced.recycle() }
+        if (!framePosted.add(key)) return
+        runOnUiThread {
+            framePosted.remove(key)
+            val bmp = pendingFrames.remove(key) ?: return@runOnUiThread
+            showFrame(key, userId, kind, bmp)
+        }
+    }
+
+    /** Только UI-поток: latestFrames/videoViews/перестройка плейтов при повороте кадра. */
+    private fun showFrame(key: Long, userId: Long, kind: Int, bitmap: android.graphics.Bitmap) {
+        if (isDestroyed) { runCatching { bitmap.recycle() }; return }
+        val previous = latestFrames[key]
+        val isFirst = previous == null
+        // Собеседник повернул телефон: ориентация кадра сменилась —
+        // плейт должен перестроиться под новый аспект (горизонталь),
+        // иначе картинка останется узкой с полями до следующего presence.
+        val flipped = previous != null &&
+            ((previous.width > previous.height) != (bitmap.width > bitmap.height))
+        latestFrames[key] = bitmap
+        frameTimes[key] = android.os.SystemClock.elapsedRealtime()
+        videoViews[key]?.apply { setImageBitmap(bitmap); visibility = View.VISIBLE }
+        // Предыдущий кадр больше никем не рисуется (текущая вьюха уже переключена,
+        // а перестройка плейтов берёт latestFrames) — отпускаем native-память сразу,
+        // иначе на длинном звонке декодер плодит двухмегабайтные битмапы до GC.
+        if (previous != null && previous !== bitmap) runCatching { previous.recycle() }
+        if (isFirst) {
+            // Первый кадр источника: плейт появляется сразу, а не
+            // на следующем событии присутствия (было до 5 секунд).
+            if (kind == 2 && expandedUserId == null) {
+                expandedUserId = userId
+                expandedKind = 2
+            }
+            refreshCallControls()
+        } else if (flipped) {
+            refreshCallControls()
+        }
+    }
+
+    private fun event(type: String, data: JSONObject) {
+        val client = calls ?: return
+        if (client.place != null) {
+            pushCallService(projection = screenCapturer != null)
+        } else if (callForeground) {
+            stopService(Intent(this, CallService::class.java))
+            callForeground = false
+        }
+        if (client.place == null) {
+            stopCamera()
+            stopScreen()
+        }
+        when (type) {
+            "connected", "message", "history_reset" -> {
+                val here = (page as? Page.Chat)?.place?.id == data.optLong("conversation_id")
+                if (type != "message" || here) reloadChat()
+                // Сообщение пришло в другой чат — наш звук уведомления.
+                if (type == "message" && !here) playNotif()
+            }
+            "audio_error" -> toast("Не удалось запустить аудиоустройство")
+            "voice_error", "call_error", "voice_key_error" -> toast(data.optString("message"))
+            "message_deleted" -> {
+                // Голосовое дослушано/отменено: сервер удалил само сообщение.
+                val goneVoice = data.optLong("voice_id")
+                if (goneVoice > 0) {
+                    listenedVoices.add(goneVoice)
+                    voiceCache.remove(goneVoice)
+                    if (voicePlayingId == goneVoice) stopVoicePlayer()
+                }
+                if ((page as? Page.Chat)?.place?.id == data.optLong("conversation_id")) reloadChat()
+            }
+            "conversation_deleted" -> {
+                val deletedId = data.optLong("conversation_id")
+                val currentPage = page
+                if ((currentPage as? Page.Chat)?.place?.id == deletedId) {
+                    show(Page.Directory("Чаты"))
+                } else if (currentPage is Page.Directory) {
+                    show(currentPage)
+                }
+            }
+            "voice_signal" -> {
+                val signal = data.optJSONObject("signal") ?: JSONObject()
+                if (signal.optString("type") == "media") {
+                    val from = data.optLong("from_user")
+                    if (!signal.optBoolean("camera")) {
+                        latestFrames.remove(from * 10 + 1)
+                        // Pending-кадр мог ещё ждать UI: без очистки он воскрешал
+                        // плейт выключенной камеры сразу после сигнала.
+                        pendingFrames.remove(from * 10 + 1)?.let { runCatching { it.recycle() } }
+                        frameTimes.remove(from * 10 + 1)
+                        if (expandedUserId == from && expandedKind == 1) expandedUserId = null
+                    }
+                    if (!signal.optBoolean("screen")) {
+                        latestFrames.remove(from * 10 + 2)
+                        pendingFrames.remove(from * 10 + 2)?.let { runCatching { it.recycle() } }
+                        frameTimes.remove(from * 10 + 2)
+                        if (expandedUserId == from && expandedKind == 2) expandedUserId = null
+                    }
+                }
+            }
+            "voice_user_left" -> {
+                val gone = data.optLong("user_id")
+                latestFrames.keys.removeAll { it / 10 == gone }
+                pendingFrames.keys.removeAll { it / 10 == gone }
+                frameTimes.keys.removeAll { it / 10 == gone }
+                videoViews.keys.removeAll { it / 10 == gone }
+                if (expandedUserId == gone) expandedUserId = null
+            }
+        }
+        if (client.pending != null && client.pending?.id != incomingId) callPrompt(client)
+        else if (client.pending == null) {
+            stopRing()
+            incoming?.dismiss()
+            incoming = null
+            incomingId = null
+        }
+        if (type in listOf("call_accepted", "call_moved") && client.place != null && page != Page.Call) show(Page.Call, true)
+        if (page == Page.Call && client.place == null) goBack()
+        // Кадры видео идут пачками: полная перестройка плиток на каждый кадр
+        // забивала UI-поток и давала секунды отставания у собеседников.
+        refreshCallControls()
+    }
+
+    /** Наша мелодия звонка, а не системный рингтон телефона. */
+    private fun startRing() {
+        if (!prefs.getBoolean("ringSound", true)) return
+        stopRing()
+        ringtone = runCatching {
+            android.media.MediaPlayer.create(this, R.raw.ring)?.apply {
+                isLooping = true
+                setOnCompletionListener { stopRing() }
+                start()
+            }
+        }.getOrNull()
+    }
+
+    private fun stopRing() {
+        runCatching { ringtone?.stop() }
+        runCatching { ringtone?.release() }
+        ringtone = null
+    }
+
+    private fun playNotif() {
+        if (!prefs.getBoolean("notifSound", true)) return
+        if (ringtone != null) return
+        runCatching { notifPlayer?.release() }
+        notifPlayer = runCatching {
+            android.media.MediaPlayer.create(this, R.raw.notif)?.apply {
+                setOnCompletionListener { runCatching { it.release() }; if (notifPlayer === it) notifPlayer = null }
+                start()
+            }
+        }.getOrNull()
+    }
+
+    private fun callPrompt(client: Calls) {
+        // Диалог на умирающей активити бросает BadTokenException при show().
+        if (isFinishing || isDestroyed) return
+        val place = client.pending ?: return
+        incomingId = place.id
+        if (!client.outgoing) startRing()
+        incoming = AlertDialog.Builder(this)
+            .setTitle(if (client.outgoing) "Звоним: ${place.name}" else "Входящий: ${place.name}")
+            .setNegativeButton(if (client.outgoing) "Отменить" else "Отклонить") { _, _ -> client.decline() }
+            .apply {
+                if (!client.outgoing) setPositiveButton("Принять") { _, _ ->
+                    client.accept(hasMic())
+                    if (client.place != null) show(Page.Call, true)
+                    if (!hasMic()) askMic()
+                }
+            }.setOnCancelListener { client.decline() }.show()
+    }
+
+    private fun callPage() {
+        val client = calls ?: return
+        val destination = client.place
+        if (destination == null) { goBack(); return }
+        val content = vertical()
+        header(content, destination.name, true, "Голосовой звонок")
+        val labelRow = horizontal().apply { setPadding(dp(18), dp(10), dp(12), dp(4)) }
+        callLabel = text("", 13, BelkaStyle.muted).also {
+            labelRow.addView(it, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        content.addView(labelRow)
+
+
+        peopleList = vertical().apply { setPadding(dp(10), dp(4), dp(10), dp(12)) }
+        content.addView(ScrollView(this).apply { addView(peopleList) }, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val bar = dock()
+        micButton = button("") { if (hasMic()) client.toggleMic() else askMic() }
+        earsButton = button("") { client.toggleDeafen() }
+        cameraButton = button("") { toggleCamera() }.apply {
+            setOnLongClickListener { flipCamera(); true }
+        }
+        screenButton = button("") { toggleScreen() }
+        speakerButton = button("") { calls?.toggleSpeaker() }
+        val hangup = button("") { client.hangup() }
+        callControl(hangup, BelkaIcon.HANG_UP, "Завершить звонок", danger = true)
+        listOfNotNull(micButton, earsButton, cameraButton, screenButton, speakerButton, hangup).forEach {
+            bar.addView(it, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+        }
+        content.addView(bar)
+        frame(content)
+        refreshCallControls()
+        startCallTicker()
+    }
+
+    /**
+     * Порог «источник умер» для плейта. Демке (kind 2) даём дольше: отправитель
+     * при повороте телефона пересоздаёт виртуальный дисплей, и пауза кадров
+     * в 1–2 с на слабом устройстве не должна показывать чёрный провал —
+     * последний кадр остаётся на экране, пока источник реально жив.
+     */
+    private fun frameStaleLimit(key: Long): Long = if (key % 10L == 2L) 5000 else 2500
+
+    /** Раз в секунду: источник без кадров дольше порога убираем из интерфейса. */
+    private fun startCallTicker() {
+        callTicker?.let { mainHandler.removeCallbacks(it) }
+        val tick = object : Runnable {
+            override fun run() {
+                if (page != Page.Call) return
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (frameTimes.entries.any { (key, seenAt) -> now - seenAt > frameStaleLimit(key) }) {
+                    refreshCallControls()
+                }
+                mainHandler.postDelayed(this, 1000)
+            }
+        }
+        callTicker = tick
+        mainHandler.postDelayed(tick, 1000)
+    }
+
+    private fun refreshCallControls() {
+        val client = calls
+        val place = client?.place
+        returnButton?.apply {
+            visibility = if (place != null && page != Page.Call) View.VISIBLE else View.GONE
+            (tag as? View)?.let {
+                val bottom = dp(if (visibility == View.VISIBLE) 66 else 10)
+                if (it.paddingBottom != bottom) it.setPadding(it.paddingLeft, it.paddingTop, it.paddingRight, bottom)
+            }
+        }
+        if (client == null || page != Page.Call) return
+        val serverId = client.place?.server
+        if (serverId == null) {
+            roleColorServerId = null
+            roleColors = emptyMap()
+        } else if (roleColorServerId != serverId) {
+            roleColorServerId = serverId
+            roleColors = emptyMap()
+            request({
+                (it.get("/servers/$serverId/members") as JSONArray).objects()
+                    .associate { member -> member.getLong("user_id") to roleColorOf(member) }
+            }) { colors ->
+                if (roleColorServerId == serverId) {
+                    roleColors = colors
+                    refreshCallControls()
+                }
+            }
+        }
+        peopleList?.apply {
+            removeAllViews()
+            val me = identity
+            val participants = client.members
+            // Кадры ушедших участников не держим: фокус на мёртвом юзере
+            // иначе замораживал панель (ни плиток, ни новых вебок).
+            val validUsers = participants.map { it.optLong("user_id") }.toSet() +
+                listOfNotNull(me?.id)
+            latestFrames.keys.retainAll { it / 10 in validUsers }
+            pendingFrames.keys.retainAll { it / 10 in validUsers }
+            if (expandedUserId != null && expandedUserId !in validUsers) expandedUserId = null
+            // Плейты с видео копятся колонкой вниз по мере включения вебок.
+            videoViews.clear()
+            if (me != null && (cameraCapturer != null || latestFrames.containsKey(me.id * 10 + 1))) {
+                addView(plateView(me.id, "Ты", 1))
+            }
+            for (member in participants.filter { it.optLong("user_id") != me?.id }) {
+                val userId = member.getLong("user_id")
+                val label = userLabel(member)
+                if (latestFrames.containsKey(userId * 10 + 2)) {
+                    addView(plateView(userId, label, 2))
+                }
+                if (latestFrames.containsKey(userId * 10 + 1)) {
+                    addView(plateView(userId, label, 1))
+                }
+            }
+            // Источник без кадров дольше 3 секунд (камеру выключили молча) —
+            // плейт убираем, развёрнутый источник сбрасываем.
+            val now = android.os.SystemClock.elapsedRealtime()
+            val stale = frameTimes.entries
+                .filter { (key, seenAt) -> now - seenAt > frameStaleLimit(key) }.map { it.key }
+            if (stale.isNotEmpty()) {
+                stale.forEach { key ->
+                    latestFrames.remove(key)
+                    pendingFrames.remove(key)?.let { runCatching { it.recycle() } }
+                    frameTimes.remove(key)
+                    if (expandedUserId == key / 10 && expandedKind == (key % 10).toInt()) expandedUserId = null
+                }
+                // Пересобираем список уже без протухших плейтов.
+                removeAllViews()
+                for (member in participants.filter { it.optLong("user_id") != me?.id }) {
+                    val uid = member.getLong("user_id")
+                    if (latestFrames.containsKey(uid * 10 + 2)) addView(plateView(uid, userLabel(member), 2, speaking = member.optBoolean("speaking")))
+                    if (latestFrames.containsKey(uid * 10 + 1)) addView(plateView(uid, userLabel(member), 1, speaking = member.optBoolean("speaking")))
+                }
+                if (me != null && (cameraCapturer != null || latestFrames.containsKey(me.id * 10 + 1))) {
+                    addView(plateView(me.id, "Ты", 1, speaking = participants.firstOrNull { it.optLong("user_id") == me.id }?.optBoolean("speaking") == true), 0)
+                }
+            }
+            if (expandedUserId != null && !latestFrames.containsKey(expandedUserId!! * 10 + expandedKind)) {
+                expandedUserId = null
+            }
+            val own = participants.firstOrNull { it.optLong("user_id") == me?.id }
+            if (me != null) {
+                addView(participantTile(me.username, own?.optString("avatar_emoji").orEmpty(),
+                    when {
+                        client.deafened -> "Ты · звук выключен"
+                        client.muted || !hasMic() -> "Ты · микрофон выключен"
+                        else -> "Ты"
+                    }, client.muted || client.deafened || !hasMic(),
+                    roleColors[me.id] ?: BelkaStyle.ink, me.id, speaking = own?.optBoolean("speaking") == true).apply {
+                    setOnClickListener { openProfile(me.id, client.place?.server) }
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
+                })
+            }
+            for (member in participants.filter { it.optLong("user_id") != me?.id }) {
+                val userId = member.getLong("user_id")
+                val deafened = member.optBoolean("deafened")
+                val muted = member.optBoolean("admin_muted") || member.optBoolean("self_muted")
+                val state = when {
+                    member.optBoolean("reconnecting") -> "Подключается…"
+                    deafened -> "Звук выключен"
+                    muted -> "Микрофон выключен"
+                    else -> "В звонке"
+                }
+                // Онлайн-кругляшок: говорящий подсвечен акцентом (как на сайте).
+                addView(participantTile(
+                    userLabel(member), member.optString("avatar_emoji"), state, deafened || muted,
+                    roleColors[userId] ?: BelkaStyle.ink, userId,
+                    speaking = member.optBoolean("speaking"),
+                ).apply {
+                    setOnClickListener { openProfile(userId, client.place?.server) }
+                    setOnLongClickListener { participantMenu(member); true }
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
+                })
+            }
+        }
+        val micOff = client.muted || !hasMic()
+        micButton?.let {
+            callControl(it, BelkaIcon.MIC, if (micOff) "Включить микрофон" else "Выключить микрофон",
+                danger = micOff, crossed = micOff)
+        }
+        earsButton?.let {
+            callControl(it, BelkaIcon.HEADPHONES, if (client.deafened) "Включить звук" else "Выключить звук",
+                danger = client.deafened, crossed = client.deafened)
+        }
+        cameraButton?.let {
+            callControl(it, BelkaIcon.VIDEO, if (cameraCapturer != null) "Выключить камеру. Долгое нажатие — сменить камеру" else "Включить камеру. Долгое нажатие — сменить камеру",
+                danger = false, active = cameraCapturer != null)
+        }
+        screenButton?.let {
+            callControl(it, BelkaIcon.SCREEN, if (screenCapturer != null) "Остановить демонстрацию экрана" else "Демострировать экран",
+                danger = false, active = screenCapturer != null)
+        }
+        speakerButton?.let { button ->
+            val loud = client.loudspeaker
+            button.text = if (loud) "Обычный" else "Разговорный"
+            callControl(
+                button, if (loud) BelkaIcon.SOUND else BelkaIcon.PHONE,
+                if (loud) "Обычный динамик" else "Разговорный динамик",
+                danger = false, active = loud,
+            )
+        }
+        callLabel?.apply {
+            text = if (client.connected) "●  В звонке" else "Восстанавливаем соединение…"
+            setTextColor(if (client.connected) BelkaStyle.online else BelkaStyle.muted)
+        }
+    }
+
+    private fun settings() {
+        val content = vertical()
+        header(content, "Настройки", true, "Belka").addView(networkChip())
+        val groups = vertical().apply { setPadding(dp(16), dp(12), dp(16), dp(10)) }
+        val scroll = ScrollView(this).apply { addView(groups); clipToPadding = false }
+        content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val account = settingsCard(groups, "Аккаунт")
+        val profile = horizontal()
+        profile.addView(avatar(identity?.username.orEmpty(), "", BelkaIcon.FRIENDS, 40))
+        profile.addView(text(identity?.username.orEmpty(), 17, bold = true).apply {
+            setPadding(dp(10), 0, 0, 0)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        account.addView(profile)
+        fullWidth(account, button("Мой профиль", icon = BelkaIcon.FRIENDS) {
+            identity?.let { openProfile(it.id) }
+        })
+        fullWidth(account, button(if (totpEnabled) "Отключить 2FA" else "Настроить 2FA",
+            icon = BelkaIcon.LOCK, action = ::configureTotp))
+
+        val appearance = settingsCard(groups, "Оформление")
+        appearance.addView(text("Цвет акцента", 15))
+        val swatches = listOf("Белый" to Color.WHITE, "Барвинок" to 0xffc7d2fe.toInt(),
+            "Голубой" to 0xff7dd3fc.toInt(), "Мятный" to 0xff86efac.toInt(),
+            "Янтарный" to 0xfffcd34d.toInt(), "Персиковый" to 0xffffb4a2.toInt(),
+            "Розовый" to 0xfff9a8d4.toInt(), "Сиреневый" to 0xffc4b5fd.toInt())
+        for (pair in swatches.chunked(4)) {
+            val colors = horizontal()
+            for ((label, color) in pair) {
+                val holder = FrameLayout(this).apply {
+                    contentDescription = "Цвет акцента: $label"
+                    isSelected = accent == color
+                    isFocusable = true
+                    setOnClickListener {
+                        val y = scroll.scrollY
+                        accent = color
+                        prefs.edit().putInt("accent", accent).apply()
+                        settings()
+                        settingsScroll?.let { updated -> updated.post { updated.scrollTo(0, y) } }
+                    }
+                }
+                val swatch = text(if (accent == color) "✓" else "", 17, onColor(color), bold = true).apply {
+                    gravity = Gravity.CENTER
+                    background = shape(color, 12, if (accent == color) BelkaStyle.ink else BelkaStyle.outline)
+                }
+                holder.addView(swatch, FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER))
+                colors.addView(holder, LinearLayout.LayoutParams(0, dp(52), 1f))
+            }
+            appearance.addView(colors)
+        }
+        val connectionCard = settingsCard(groups, "Подключение")
+        connectionCard.addView(text("Сейчас: ${network.label}" + chosenInstanceName.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty(), 17, bold = true))
+        connectionCard.addView(text(
+            if (network == Network.YGG)
+                "Ты на Yggdrasil — сети поверх интернета: он работает даже при цензуре и белых списках. Аккаунт на Clearnet отдельный, вход или регистрация понадобятся заново."
+            else
+                "Ты на Clearnet — обычном интернете. Yggdrasil нужен, когда обычный интернет недоступен; аккаунт там отдельный.",
+            13, BelkaStyle.muted,
+        ))
+        fullWidth(connectionCard, button("Перейти в ${otherNetwork().label}", action = ::switchNetwork))
+        connectionCard.addView(text(
+            "Сменить сервер можно в любой момент этой кнопкой. Активный звонок при переходе завершится.",
+            11, BelkaStyle.muted,
+        ))
+        val hintRow = horizontal().apply { setPadding(0, dp(8), 0, 0) }
+        val hintToggle = CheckBox(this).apply {
+            isChecked = prefs.getBoolean("clearnetHintOff", false)
+            contentDescription = "Никогда не показывать подсказку про Clearnet"
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("clearnetHintOff", checked).apply()
+                if (checked) dismissClearnetDrop()
+                toast(if (checked) "Подсказка про Clearnet больше не покажется" else "Подсказка про Clearnet включена снова")
+            }
+        }
+        hintRow.addView(hintToggle)
+        hintRow.addView(text("Никогда не показывать подсказку «доступен Clearnet»", 14), LinearLayout.LayoutParams(0, -2, 1f))
+        connectionCard.addView(hintRow)
+        // Фоновая работа: на части устройств (EMUI и т.п.) система усыпляет
+        // даже foreground-службу — звонок и Ygg-нода умирают в фоне.
+        val powerManager = getSystemService(android.os.PowerManager::class.java)
+        val ignoringBattery = runCatching { powerManager?.isIgnoringBatteryOptimizations(packageName) == true }.getOrDefault(false)
+        connectionCard.addView(text(
+            if (ignoringBattery)
+                "Фоновая работа: без ограничений по батарее — звонок и Ygg-сеть не уснут в фоне."
+            else
+                "Фоновая работа: батарея может усыпить звонок и Ygg-сеть при свёрнутом приложении. Разреши работу без ограничений по батарее.",
+            11, BelkaStyle.muted,
+        ))
+        if (!ignoringBattery) {
+            fullWidth(connectionCard, button("Разрешить работу в фоне") {
+                runCatching {
+                    startActivity(
+                        Intent(
+                            android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:$packageName"),
+                        )
+                    )
+                }.onFailure {
+                    runCatching { startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                }
+            })
+        }
+
+        val soundsCard = settingsCard(groups, "Звуки")
+        soundsCard.addView(soundToggleRow("Звук входящего звонка (ring)", prefs.getBoolean("ringSound", true)) { checked ->
+            prefs.edit().putBoolean("ringSound", checked).apply()
+            if (!checked) stopRing()
+        })
+        soundsCard.addView(soundToggleRow("Звук уведомлений о сообщениях", prefs.getBoolean("notifSound", true)) { checked ->
+            prefs.edit().putBoolean("notifSound", checked).apply()
+            if (!checked) notifPlayer?.stop()
+        })
+
+        val updates = settingsCard(groups, "Обновления")
+        val updateStatus = text(updateStatusText(), 14, BelkaStyle.muted)
+        updateStatusView = updateStatus
+        updates.addView(updateStatus)
+        val updateAction = button("Обновить приложение") { startUpdateFlow() }
+        updateActionButton = updateAction
+        fullWidth(updates, updateAction)
+        fullWidth(updates, button("Проверить обновления") { checkForUpdate(true) })
+        updates.addView(text(
+            "Версия сверяется с сервером, к которому ты подключён: на Clearnet APK лежит на VPS, на Yggdrasil — на флешке роутера.",
+            11, BelkaStyle.muted,
+        ))
+        refreshUpdateViews()
+
+        val support = settingsCard(groups, "О приложении")
+        fullWidth(support, button("Что нового", icon = BelkaIcon.CHAT, action = ::patchNotes))
+        fullWidth(support, button("Поддержать Belka", action = ::donations))
+        if (isAdmin) fullWidth(support, button("Проверить заявки и пожертвования", action = ::reviewRequests))
+        fullWidth(groups, button("Выйти") {
+            calls?.hangup()
+            request({ api ->
+                SavedSession(this, api.network, api.baseUrl).clear()
+                try { api.post("/logout") } finally { api.clearCookies() }
+            }, onError = { connect(network) }) { connect(network) }
+        }.apply { setTextColor(BelkaStyle.danger) })
+        val menu = navigation("Настройки")
+        content.addView(menu)
+        settingsScroll = scroll
+        frame(content, menu, scroll)
+    }
+
+    private fun soundToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit): View {
+        val row = horizontal().apply { setPadding(0, dp(4), 0, dp(4)) }
+        val toggle = CheckBox(this).apply {
+            isChecked = checked
+            contentDescription = label
+            setOnCheckedChangeListener { _, value -> onChange(value) }
+        }
+        row.addView(toggle)
+        row.addView(text(label, 14), LinearLayout.LayoutParams(0, -2, 1f))
+        return row
+    }
+
+    private fun patchNotes() {
+        request({ (it.get("/patch-notes") as JSONArray).objects() }, onError = { toast(it.message) }) { notes ->
+            if (notes.isEmpty() && !isAdmin) { toast("Патчноутов пока нет"); return@request }
+            val content = vertical().apply { setPadding(dp(18), dp(6), dp(18), dp(10)) }
+            if (isAdmin) {
+                fullWidth(content, button("Новая запись (админ)") { createPatchNote() })
+                content.addView(divider().apply { setPadding(0, dp(8), 0, 0) })
+            }
+            for (note in notes) {
+                val head = note.optString("version").ifBlank { "Обновление" } +
+                    note.optString("title").takeIf(String::isNotBlank)?.let { " — $it" }.orEmpty()
+                content.addView(text(head, 16, bold = true).apply { setPadding(0, dp(10), 0, dp(4)) })
+                content.addView(text(note.optString("body"), 14, BelkaStyle.muted))
+                if (isAdmin) {
+                    fullWidth(content, button("Изменить (админ)") { editPatchNote(note.getLong("id"), note.optString("body")) })
+                }
+                content.addView(divider().apply { setPadding(0, dp(8), 0, 0) })
+            }
+            // Кнопки «Закрыть» нет: диалог закрывается тапом мимо и кнопкой назад.
+            val dialog = AlertDialog.Builder(this).setTitle("Что нового")
+                .setView(ScrollView(this).apply { addView(content) })
+                .setCancelable(true).create()
+            dialog.show()
+            dialog.window?.setBackgroundDrawable(
+                InsetDrawable(shape(BelkaStyle.raised, 18, BelkaStyle.outline), dp(12)),
+            )
+        }
+    }
+
+    /** Создание записи патчноута (на вебе эта форма была, в приложении не хватало). */
+    private fun createPatchNote() {
+        val version = input("Версия, например 2.26", InputType.TYPE_CLASS_TEXT)
+        val title = input("Заголовок", InputType.TYPE_CLASS_TEXT)
+        val body = input("Текст патчноутов", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply {
+            minLines = 6
+        }
+        val form = vertical().apply {
+            setPadding(dp(18), dp(8), dp(18), dp(4))
+            addView(text("Версия", 12, BelkaStyle.muted))
+            addView(version)
+            addView(text("Заголовок", 12, BelkaStyle.muted).apply { setPadding(0, dp(8), 0, 0) })
+            addView(title)
+            addView(text("Текст", 12, BelkaStyle.muted).apply { setPadding(0, dp(8), 0, 0) })
+            addView(body)
+        }
+        AlertDialog.Builder(this).setTitle("Новая запись").setView(form)
+            .setPositiveButton("Добавить") { _, _ ->
+                val textBody = body.text.toString().trim()
+                if (textBody.isBlank()) { toast("Текст пустой"); return@setPositiveButton }
+                request({
+                    it.post("/patch-notes", obj(
+                        "version" to version.text.toString().trim(),
+                        "title" to title.text.toString().trim(),
+                        "body" to textBody,
+                    ))
+                }) {
+                    toast("Патчноут добавлен"); patchNotes()
+                }
+            }.setNegativeButton("Отмена", null).show()
+    }
+
+    private fun editPatchNote(id: Long, current: String) {
+        val field = input("Текст патчноутов", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply {
+            setText(current)
+            setSelection(current.length)
+            minLines = 6
+        }
+        AlertDialog.Builder(this).setTitle("Изменить патчноут").setView(dialogBody(field))
+            .setPositiveButton("Сохранить") { _, _ ->
+                val body = field.text.toString().trim()
+                if (body.isBlank()) { toast("Текст пустой"); return@setPositiveButton }
+                request({ it.post("/patch-notes/$id", obj("body" to body)) }) {
+                    toast("Патчноут обновлён"); patchNotes()
+                }
+            }.setNegativeButton("Отмена", null).show()
+    }
+
+    private fun configureTotp() {
+        val person = identity ?: return
+        promptSecret("Пароль аккаунта") { password ->
+            val secret = Identity.loginSecret(person.username, password)
+            if (totpEnabled) {
+                prompt("Код из приложения-аутентификатора") { code ->
+                    request({ it.post("/me/totp", obj("login_secret" to secret, "action" to "disable", "code" to code)) }) {
+                        totpEnabled = false
+                        saveSession()
+                        show(Page.Settings)
+                        toast("2FA отключена")
+                    }
+                }
+            } else {
+                request({ it.post("/me/totp", obj("login_secret" to secret, "action" to "prepare")) as JSONObject }) { setup ->
+                    val token = setup.getString("secret")
+                    AlertDialog.Builder(this).setTitle("Настройка 2FA")
+                        .setMessage("Секрет для Google Authenticator или Aegis:\n$token\n\nДобавь его вручную, затем нажми «Продолжить». Секрет показывается только сейчас.")
+                        .setPositiveButton("Продолжить") { _, _ ->
+                            prompt("Текущий код из аутентификатора") { code ->
+                                request({ it.post("/me/totp", obj("login_secret" to secret, "action" to "enable", "code" to code)) }) {
+                                    totpEnabled = true
+                                    saveSession()
+                                    show(Page.Settings)
+                                    toast("2FA включена")
+                                }
+                            }
+                        }.setNegativeButton("Отмена", null).show()
+                }
+            }
+        }
+    }
+
+    private fun promptSecret(label: String, onSave: (String) -> Unit) {
+        val field = input(label, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        AlertDialog.Builder(this).setTitle(label).setView(dialogBody(field))
+            .setPositiveButton("Продолжить") { _, _ ->
+                field.text.toString().takeIf(String::isNotEmpty)?.let(onSave)
+            }.setNegativeButton("Отмена", null).show()
+    }
+
+    private fun saveSession() {
+        val person = identity ?: return
+        val api = connection ?: return
+        runCatching {
+            SavedSession(this, api.network, api.baseUrl).write(
+                obj("identity" to person.persist(), "cookies" to api.cookiesForStorage()))
+        }.onFailure { toast(it.message) }
+    }
+
+    private fun participantMenu(member: JSONObject) {
+        val client = calls ?: return
+        if (client.place == null) return
+        val user = member.getLong("user_id")
+        val volume = android.widget.SeekBar(this).apply {
+            max = 100
+            progress = 100
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(view: android.widget.SeekBar?, value: Int, userInitiated: Boolean) {
+                    if (userInitiated) client.participantVolume(user, value / 100f)
+                }
+                override fun onStartTrackingTouch(view: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(view: android.widget.SeekBar?) {}
+            })
+        }
+        val body = vertical().apply { setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        body.addView(text("Громкость только для тебя"))
+        body.addView(volume)
+        val muted = booleanArrayOf(false)
+        body.addView(button("Заглушить для меня") { muted[0] = !muted[0]; client.participantMuted(user, muted[0]) })
+        if (client.place?.server != null && member.optLong("user_id") != identity?.id) {
+            body.addView(button(if (member.optBoolean("admin_muted")) "Снять мут в канале" else "Выключить микрофон в канале") {
+                request({ it.post("/voice/${client.place?.id}/mute/$user", obj("muted" to !member.optBoolean("admin_muted"))) }) {
+                    toast("Настройка голоса обновлена")
+                }
+            })
+        }
+        AlertDialog.Builder(this).setTitle(member.optString("username")).setView(body)
+            .setPositiveButton("Готово", null).show()
+    }
+
+    private fun donations() {
+        request({ it.get("/donation") as JSONObject }, done = ::donationWindow)
+    }
+
+    private fun donationWindow(data: JSONObject) {
+        val links = data.optJSONObject("links") ?: JSONObject()
+        val general = data.optString("url")
+        val content = vertical().apply {
+            setPadding(dp(16), dp(6), dp(16), dp(12))
+            isFocusableInTouchMode = true
+        }
+        content.addView(text("Помоги нам оплачивать серверы и развивать сервис. Сумму укажешь на странице оплаты.", 14, BelkaStyle.muted))
+        val status = text("", 12, BelkaStyle.muted).apply { setPadding(0, dp(8), 0, dp(8)) }
+        content.addView(status)
+        content.addView(divider())
+        val methods = vertical()
+        content.addView(methods)
+        val scroll = ScrollView(this).apply { addView(content) }
+        val dialog = AlertDialog.Builder(this).setTitle("❤️ Поддержать проект").setView(scroll)
+            .setNegativeButton("Закрыть", null).create()
+
+        fun pay(template: String) {
+            // Сумму в модалке не выбираем: {amount} в ссылке просто убираем,
+            // актуальную сумму вводят на странице платёжного сервиса.
+            val uri = Uri.parse(template.replace("{amount}", ""))
+            if (uri.scheme != "https" || uri.host.isNullOrBlank() || uri.userInfo != null) {
+                toast("Платёжная ссылка недоступна")
+                return
+            }
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                .onFailure { toast("Не удалось открыть платёжную ссылку") }
+        }
+
+        fun row(label: String, detail: String, icon: BelkaIcon, enabled: Boolean, action: () -> Unit) {
+            val method = horizontal().apply {
+                background = touch(Color.TRANSPARENT, 10)
+                setPadding(0, dp(6), dp(4), dp(6))
+                isEnabled = enabled
+                alpha = if (enabled) 1f else .55f
+                if (enabled) {
+                    isFocusable = true
+                    setOnClickListener { action() }
+                }
+            }
+            method.addView(avatar(label, "", icon, 36))
+            method.addView(vertical().apply {
+                setPadding(dp(9), 0, dp(4), 0)
+                addView(text(label, 14, bold = true))
+                addView(text(if (enabled) detail else "Недоступно", 12, BelkaStyle.muted))
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            if (enabled) method.addView(text("›", 20, BelkaStyle.muted))
+            methods.addView(method)
+        }
+
+        // Один способ оплаты: сначала общая ссылка проекта, иначе первый
+        // настроенный адрес из старых полей.
+        val choices = listOf(
+            Triple("Пожертвование", "Оплата на странице сервиса", general),
+            Triple("СБП", "Оплата через приложение банка", links.optString("sbp")),
+            Triple("Банковская карта РФ", "Оплата в рублях", links.optString("card")),
+            Triple("Международная карта", "Оплата в EUR или USD", links.optString("eur").ifBlank { links.optString("usd") }),
+        )
+        val effective = choices.firstOrNull { it.third.isNotBlank() } ?: Triple("Пожертвование", "Недоступно", "")
+        row(effective.first, effective.second, BelkaIcon.NEXT, effective.third.isNotBlank()) { pay(effective.third) }
+        status.text = if (effective.third.isNotBlank())
+            "Ссылка откроется у платёжного сервиса — сумму укажешь там."
+        else "Способ оплаты пока не настроен."
+        content.addView(text(
+            "После перевода нажми «Доказать пожертвование» и пришли ссылку чека: " +
+                "после проверки администратором у твоего ника в профиле появится плашка «Спонсор».",
+            12, BelkaStyle.muted,
+        ).apply { setPadding(0, dp(8), 0, dp(8)) })
+        fullWidth(content, button("Доказать пожертвование") {
+            prompt("Куда отправлено пожертвование?") { platform -> prompt("Имя при оплате") { sender ->
+                request({ it.post("/badge/request", obj("url" to platform, "note" to sender, "kind" to "sponsor")) }) {
+                    dialog.dismiss()
+                    toast("Заявка отправлена")
+                }
+            } }
+        })
+        if (isAdmin) fullWidth(content, button("Настроить оплату") { editDonation(data, dialog) })
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawable(InsetDrawable(shape(BelkaStyle.raised, 14, BelkaStyle.outline), dp(12)))
+            setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        }
+        content.requestFocus()
+    }
+
+    private fun editDonation(data: JSONObject, parent: AlertDialog) {
+        val content = vertical().apply { setPadding(dp(16), dp(8), dp(16), dp(8)) }
+        content.addView(text("Одна HTTPS-ссылка платёжной страницы. Сумму пожертвования пользователь укажет на странице оплаты.", 14, BelkaStyle.muted))
+        val links = data.optJSONObject("links") ?: JSONObject()
+        content.addView(sectionLabel("Ссылка для пожертвований"))
+        val field = input("HTTPS-ссылка", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI).apply {
+            setSingleLine()
+            filters = arrayOf(InputFilter.LengthFilter(1000))
+            val current = data.optString("url").ifBlank {
+                listOf("sbp", "card", "eur", "usd").firstNotNullOfOrNull { links.optString(it).ifBlank { null } }.orEmpty()
+            }
+            setText(current)
+            content.addView(this)
+        }
+        val edit = AlertDialog.Builder(this).setTitle("Настроить оплату")
+            .setView(ScrollView(this).apply { addView(content) })
+            .setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null).show()
+        edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { button ->
+            val settings = obj(
+                "url" to field.text.toString().trim(),
+                "links" to obj("sbp" to "", "card" to "", "eur" to "", "usd" to ""),
+            )
+            button.isEnabled = false
+            request({ it.post("/donation", settings) }, onError = {
+                button.isEnabled = true
+                toast(it.message)
+            }) {
+                edit.dismiss()
+                parent.dismiss()
+                donations()
+            }
+        }
+    }
+
+    private fun reviewRequests() {
+        request({ (it.get("/badge/requests") as JSONArray).objects().filter { row ->
+            row.optString("status") == "pending"
+        } }) { rows ->
+            if (rows.isEmpty()) { toast("Заявок на проверку нет"); return@request }
+            AlertDialog.Builder(this).setTitle("Заявки и пожертвования")
+                .setItems(rows.map { row ->
+                    val kind = if (row.optString("kind") == "sponsor") "Пожертвование" else "Значок артиста"
+                    "$kind · ${row.optString("username")} · ${row.optString("url")}"
+                }.toTypedArray()) { _, index ->
+                    val row = rows[index]
+                    val kind = if (row.optString("kind") == "sponsor") "Пожертвование" else "Значок артиста"
+                    AlertDialog.Builder(this).setTitle(kind)
+                        .setMessage("${row.optString("username")}\n${row.optString("url")}\n${row.optString("note")}")
+                        .setPositiveButton("Одобрить") { _, _ -> reviewRequest(row.getLong("id"), true) }
+                        .setNeutralButton("Отклонить") { _, _ -> reviewRequest(row.getLong("id"), false) }
+                        .setNegativeButton("Закрыть", null).show()
+                }.setNegativeButton("Закрыть", null).show()
+        }
+    }
+
+    private fun reviewRequest(id: Long, approve: Boolean) {
+        request({ it.post("/badge/requests/$id/review", obj("approve" to approve)) }) {
+            toast(if (approve) "Значок выдан" else "Заявка отклонена")
+            reviewRequests()
+        }
+    }
+
+    private fun otherNetwork() = if (network == Network.CLEAR) Network.YGG else Network.CLEAR
+
+    private fun switchNetworkTo(target: Network) {
+        if (target == network) { toast("Ты уже на ${target.label}"); return }
+        if (calls?.place != null || calls?.pending != null) {
+            toast("Сначала заверши звонок, потом меняй сеть")
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Перейти в ${target.label}?")
+            .setMessage(
+                "Сейчас ты на ${network.label}, перейдёшь на ${target.label}.\n\n" +
+                    "• Аккаунт, друзья и переписка на серверах разные — входить придётся заново (если аккаунта там ещё нет, зарегистрируйся).\n" +
+                    "• Активный звонок при переходе завершится.\n" +
+                    "• Вернуться обратно можно в любой момент: Настройки → Подключение → «Перейти в …».",
+            )
+            .setPositiveButton("Перейти в ${target.label}") { _, _ ->
+                calls?.hangup()
+                connectTransport(target)
+            }
+            .setNegativeButton("Остаться на ${network.label}", null).show()
+    }
+
+    private fun switchNetwork() = switchNetworkTo(otherNetwork())
+
+    private fun hasMic() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    private fun askMic() = requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 10)
+    private fun hasCamera() = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    private fun askCamera() = requestPermissions(arrayOf(Manifest.permission.CAMERA), 12)
+
+    private fun stopCamera() {
+        calls?.setCameraOn(false)
+        val capturer = cameraCapturer
+        cameraCapturer = null
+        capturer?.close()
+        if (calls?.place != null) pushCallService(projection = screenCapturer != null)
+        identity?.id?.let { selfId ->
+            latestFrames.remove(selfId * 10 + 1)
+            pendingFrames.remove(selfId * 10 + 1)?.let { runCatching { it.recycle() } }
+            frameTimes.remove(selfId * 10 + 1)
+            runOnUiThread {
+                videoViews[selfId * 10 + 1]?.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun pushCallService(projection: Boolean) {
+        val place = calls?.place ?: return
+        val intent = Intent(this, CallService::class.java).putExtra("name", place.name)
+            .putExtra("microphone", hasMic()).putExtra("projection", projection)
+            .putExtra("camera", cameraCapturer != null)
+        runCatching {
+            if (!callForeground) startForegroundService(intent) else startService(intent)
+            callForeground = true
+        }
+    }
+
+    private fun stopScreen() {
+        calls?.setScreenOn(false)
+        val capturer = screenCapturer
+        screenCapturer = null
+        capturer?.close()
+        if (calls?.place != null) pushCallService(projection = false)
+    }
+
+    private fun startCamera() {
+        if (calls?.place == null) return
+        stopCamera()
+        val holder = arrayOfNulls<CameraCapturer>(1)
+        val capturer = CameraCapturer(this, { jpeg ->
+            calls?.sendVideoFrame(1, jpeg)
+            // Своя плитка: тот же кадр показываем себе (декод в фоне камеры,
+            // картинку ставим на UI-поток через общий коалесценсер кадров).
+            val selfId = identity?.id ?: return@CameraCapturer
+            val bitmap = try {
+                BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
+            } catch (_: Exception) {
+                null
+            } catch (_: OutOfMemoryError) {
+                null
+            } ?: return@CameraCapturer
+            offerFrame(selfId * 10 + 1, selfId, 1, bitmap)
+        }) {
+            // Поздний onStopped старого захвата не должен занулять новый.
+            if (cameraCapturer === holder[0]) cameraCapturer = null
+            runOnUiThread { refreshCallControls() }
+        }
+        holder[0] = capturer
+        cameraCapturer = capturer
+        capturer.start(cameraFront)
+        calls?.setCameraOn(true)
+        // Тип camera у foreground-службы нужен, пока камера в звонке (фон).
+        if (calls?.place != null) pushCallService(projection = screenCapturer != null)
+        refreshCallControls()
+    }
+
+    private fun flipCamera() {
+        cameraFront = !cameraFront
+        prefs.edit().putBoolean("cameraFront", cameraFront).apply()
+        if (cameraCapturer != null) {
+            // Камера уже в эфире: перезапускаем захват другой стороной.
+            stopCamera()
+            startCamera()
+        }
+        refreshCallControls()
+        toast(if (cameraFront) "Фронтальная камера" else "Основная камера")
+    }
+
+    private fun toggleCamera() {
+        if (cameraCapturer != null) {
+            stopCamera()
+            refreshCallControls()
+        } else if (hasCamera()) startCamera()
+        else {
+            pendingCamera = true
+            askCamera()
+        }
+    }
+
+    private fun toggleScreen() {
+        if (screenCapturer != null) {
+            stopScreen()
+            refreshCallControls()
+        } else {
+            val manager = getSystemService(MediaProjectionManager::class.java)
+            startActivityForResult(manager.createScreenCaptureIntent(), 13)
+        }
+    }
+
+    private fun sharePickedFile(uri: Uri) {
+        val active = page as? Page.Chat ?: return
+        val person = identity ?: return
+        var displayName = "файл"
+        var mime: String? = null
+        val file = runCatching {
+            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (cursor.moveToFirst() && nameIndex >= 0) {
+                    cursor.getString(nameIndex)?.takeIf(String::isNotBlank)?.let { displayName = it }
+                }
+            }
+            mime = contentResolver.getType(uri)
+            val copied = File(cacheDir, "share-${System.currentTimeMillis()}")
+            contentResolver.openInputStream(uri)?.use { input ->
+                copied.outputStream().use { output -> input.copyTo(output) }
+            } ?: error("Не удалось прочитать файл")
+            copied
+        }.getOrElse { error ->
+            toast(error.message ?: "Не удалось прочитать файл")
+            return
+        }
+        if (file.length() > 1024L * 1024 * 1024) {
+            toast("Файл больше 1 ГБ — такой не уйдёт ни на один сервис")
+            file.delete()
+            return
+        }
+        toast("Выбираем самый быстрый файлообменник…")
+        worker.execute {
+            runCatching {
+                FileShare.upload(file, displayName, mime) { status ->
+                    runOnUiThread { toast(status) }
+                }
+            }.onSuccess { uploaded ->
+                val text = FileShare.messageText(displayName, file.length(), uploaded.url)
+                runCatching {
+                    val api = connection ?: error("Нет соединения")
+                    val keys = api.get("/conversations/${active.place.id}/keys") as JSONArray
+                    api.post("/conversations/${active.place.id}/messages", obj("payload" to person.encrypt(active.place.id, text, keys)))
+                }.onSuccess {
+                    runOnUiThread { reloadChat() }
+                }.onFailure { error -> runOnUiThread { toast(error.message) } }
+            }.onFailure { error ->
+                runOnUiThread { toast(error.message ?: "Не удалось отправить файл") }
+            }
+            file.delete()
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 21 && resultCode == RESULT_OK) {
+            data?.data?.let(::sharePickedFile)
+        }
+        if (requestCode == 13 && resultCode == RESULT_OK && data != null && calls?.place != null) {
+            stopScreen()
+            val holder = arrayOfNulls<ScreenCapturer>(1)
+            val capturer = ScreenCapturer(
+                this,
+                onFrame = { jpeg -> calls?.sendVideoFrame(2, jpeg) },
+                onStopped = {
+                    // Поздний onStopped старого захвата не должен занулять новый.
+                    if (screenCapturer === holder[0]) screenCapturer = null
+                    runOnUiThread { refreshCallControls() }
+                },
+                onAudioFrame = { pcm -> calls?.sendVideoFrame(3, pcm) },
+            )
+            holder[0] = capturer
+            screenCapturer = capturer
+            // Android 14+ требует запущенную foreground-службу с типом
+            // mediaProjection до создания токена: обновляем типы службы
+            // и стартуем захват небольшой задержкой, чтобы система успела.
+            pushCallService(projection = true)
+            window.decorView.postDelayed({
+                if (screenCapturer === capturer && calls?.place != null) {
+                    capturer.start(resultCode, data)
+                    calls?.setScreenOn(true)
+                }
+            }, 350)
+            refreshCallControls()
+        }
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code == 10) {
+            calls?.permission(hasMic())
+            refreshCallControls()
+        }
+        if (code == 12) {
+            if (pendingCamera && hasCamera()) startCamera()
+            pendingCamera = false
+            refreshCallControls()
+        }
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
+    private fun vertical() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    private fun horizontal() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+
+    private fun shape(fill: Int, radius: Int, border: Int = 0) = GradientDrawable().apply {
+        setColor(fill)
+        cornerRadius = dp(radius).toFloat()
+        if (border != 0) setStroke(dp(1), border)
+    }
+
+    private fun touch(fill: Int, radius: Int, border: Int = 0) = RippleDrawable(
+        ColorStateList.valueOf(0x30ffffff), shape(fill, radius, border), shape(Color.WHITE, radius),
+    )
+
+    private fun text(value: String, size: Int = 16, ink: Int = BelkaStyle.ink, bold: Boolean = false) =
+        TextView(this).apply {
+            text = value
+            textSize = size.toFloat()
+            setTextColor(ink)
+            if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+
+    private fun TextView.limitLine() {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }
+
+    private fun input(label: String, type: Int = InputType.TYPE_CLASS_TEXT) = EditText(this).apply {
+        hint = label
+        inputType = type
+        textSize = 15f
+        setTextColor(BelkaStyle.ink)
+        setHintTextColor(BelkaStyle.muted)
+        background = shape(BelkaStyle.background, 12, BelkaStyle.outline)
+        setOnFocusChangeListener { _, focused ->
+            background = shape(BelkaStyle.background, 12, if (focused) accent else BelkaStyle.outline)
+        }
+        minHeight = dp(48)
+        setPadding(dp(13), dp(9), dp(13), dp(9))
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+    }
+
+    private fun button(label: String, primary: Boolean = false, icon: BelkaIcon? = null, action: () -> Unit) =
+        Button(this).apply {
+            text = label
+            textSize = 14f
+            isAllCaps = false
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            stateListAnimator = null
+            val foreground = if (primary) onColor(accent) else BelkaStyle.ink
+            setTextColor(ColorStateList(
+                arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+                intArrayOf(BelkaStyle.mix(foreground, if (primary) accent else BelkaStyle.raised, .45f), foreground),
+            ))
+            background = if (primary) touch(accent, 12) else touch(BelkaStyle.raised, 12, BelkaStyle.outline)
+            icon?.let { setCompoundDrawablesRelative(it.drawable(foreground, dp(18)), null, null, null) }
+            compoundDrawablePadding = dp(8)
+            minimumHeight = 0
+            minHeight = dp(48)
+            minimumWidth = 0
+            minWidth = 0
+            setPadding(dp(13), dp(7), dp(13), dp(7))
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) }
+            setOnClickListener { action() }
+        }
+
+    private fun onColor(color: Int) = if (Color.luminance(color) < .179f) Color.WHITE else Color.BLACK
+
+    private fun iconButton(icon: BelkaIcon, label: String, primary: Boolean = false, action: () -> Unit) =
+        button("", primary, action = action).apply {
+            contentDescription = label
+            tooltipText = label
+            setPadding(0, 0, 0, 0)
+            width = dp(48)
+            foreground = icon.drawable(if (primary) onColor(accent) else BelkaStyle.ink, dp(21))
+            foregroundGravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+        }
+
+    private fun fullWidth(container: LinearLayout, view: View) {
+        container.addView(view, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+    }
+
+    private fun card() = vertical().apply {
+        background = shape(BelkaStyle.surface, 18, BelkaStyle.outline)
+        setPadding(dp(16), dp(14), dp(16), dp(14))
+    }
+
+    private fun sectionLabel(label: String) = text(label, 12, BelkaStyle.muted, bold = true).apply {
+        letterSpacing = .055f
+        setPadding(0, 0, 0, dp(8))
+    }
+
+    private fun settingsCard(container: LinearLayout, title: String) = card().apply {
+        addView(sectionLabel(title))
+        container.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+    }
+
+    private fun dock() = horizontal().apply {
+        background = shape(BelkaStyle.surface, 0)
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+    }
+
+    private fun divider() = View(this).apply {
+        layoutParams = LinearLayout.LayoutParams(-1, dp(1))
+        setBackgroundColor(BelkaStyle.outline)
+    }
+
+    private fun navigation(selected: String) = vertical().apply {
+        addView(divider())
+        val row = dock().apply { setPadding(dp(6), dp(4), dp(6), dp(4)) }
+        val tabs = listOf("Чаты" to BelkaIcon.CHAT, "Друзья" to BelkaIcon.FRIENDS,
+            "Серверы" to BelkaIcon.SERVERS, "Настройки" to BelkaIcon.SETTINGS)
+        for ((tab, icon) in tabs) {
+            val active = tab == selected
+            val control = button(tab) {
+                if (!active && tab == "Настройки") show(Page.Settings, true)
+                else if (!active) { history.clear(); show(Page.Directory(tab)) }
+            }.apply {
+                val ink = if (active) onColor(accent) else BelkaStyle.muted
+                background = touch(if (active) accent else Color.TRANSPARENT, 12)
+                setTextColor(ink)
+                setCompoundDrawables(null, icon.drawable(ink, dp(20)), null, null)
+                compoundDrawablePadding = dp(3)
+                textSize = 12f
+                setPadding(dp(2), dp(6), dp(2), dp(6))
+                isSelected = active
+            }
+            row.addView(control, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                setMargins(dp(2), 0, dp(2), 0)
+            })
+        }
+        addView(row)
+    }
+
+    private fun avatar(name: String, emoji: String, icon: BelkaIcon, size: Int, initial: Boolean = false): View {
+        val mark = emoji.trim().ifEmpty {
+            if (initial) name.trim().takeIf(String::isNotEmpty)?.let {
+                String(Character.toChars(it.codePointAt(0))).uppercase()
+            }.orEmpty() else ""
+        }
+        return text(mark, if (size >= 56) 24 else 19, bold = true).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
+            gravity = Gravity.CENTER
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            background = shape(BelkaStyle.raised, if (initial) size / 2 else 12, BelkaStyle.outline)
+            if (mark.isEmpty()) {
+                foreground = icon.drawable(BelkaStyle.muted, dp(21))
+                foregroundGravity = Gravity.CENTER
+            }
+        }
+    }
+
+    private fun networkChip() = text(network.label, 12, BelkaStyle.ink, bold = true).apply {
+        background = shape(BelkaStyle.raised, 12, BelkaStyle.outline)
+        setPadding(dp(9), dp(5), dp(9), dp(5))
+    }
+
+    private fun header(content: LinearLayout, title: String, back: Boolean = false, subtitle: String = ""): LinearLayout {
+        val row = horizontal().apply {
+            setBackgroundColor(BelkaStyle.surface)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            minimumHeight = dp(66)
+        }
+        if (back) row.addView(iconButton(BelkaIcon.BACK, "Назад", action = ::goBack))
+        else row.addView(avatar(title, "", BelkaIcon.CHAT, 42))
+        row.addView(vertical().apply {
+            setPadding(dp(10), 0, dp(8), 0)
+            addView(text(title, 20, bold = true).apply { limitLine(); isAccessibilityHeading = true })
+            if (subtitle.isNotBlank()) addView(text(subtitle, 12, BelkaStyle.muted).apply { limitLine() })
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        content.addView(row)
+        content.addView(divider())
+        return row
+    }
+
+    private fun brand(container: LinearLayout, title: String, detail: String) {
+        // Как на сайте: логотип по центру сверху, под ним заголовок и подпись.
+        val column = vertical().apply { gravity = Gravity.CENTER_HORIZONTAL }
+        column.addView(text(title, if (title == "Belka") 30 else 21, bold = true).apply {
+            isAccessibilityHeading = true
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, 0)
+        })
+        if (detail.isNotEmpty()) column.addView(text(detail, 14, BelkaStyle.muted).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(2), dp(16), 0)
+        })
+        container.addView(column, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
+    }
+
+    private fun authScreen(panel: View) = ScrollView(this).apply {
+        isFillViewport = true
+        clipToPadding = false
+        val stage = object : FrameLayout(this@NativeActivity) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                panel.layoutParams.width = (MeasureSpec.getSize(widthMeasureSpec) - dp(36)).coerceIn(0, dp(440))
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }.apply {
+            isFocusableInTouchMode = true
+            setPadding(dp(18), dp(20), dp(18), dp(20))
+            addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+            requestFocus()
+        }
+        addView(stage)
+    }
+
+    private fun center(title: String, detail: String = "", vararg actions: Pair<String, () -> Unit>) {
+        val content = card()
+        brand(content, title, detail)
+        actions.forEachIndexed { index, (label, action) ->
+            fullWidth(content, button(label, primary = index == 0, action = action))
+        }
+        frame(authScreen(content))
+    }
+
+    private fun frame(content: View, footer: View? = null, returnSpace: View? = null) {
+        dismissClearnetDrop()
+        val frame = FrameLayout(this).apply { setBackgroundColor(BelkaStyle.background) }
+        rootFrame = frame
+        if (Build.VERSION.SDK_INT >= 30) frame.setOnApplyWindowInsetsListener { view, insets ->
+            val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() or
+                android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.ime())
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+        frame.addView(content, FrameLayout.LayoutParams(-1, -1))
+        returnButton = if (identity != null && page != Page.Call) button(
+            "Вернуться в звонок", primary = true, icon = BelkaIcon.PHONE,
+        ) { show(Page.Call, true) }.apply {
+            contentDescription = "Вернуться в звонок"
+            elevation = dp(6).toFloat()
+            tag = returnSpace
+            val position = FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
+                marginEnd = dp(14)
+                bottomMargin = dp(10)
+            }
+            frame.addView(this, position)
+            if (footer != null) footer.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+                val margin = bottom - top + dp(10)
+                if (position.bottomMargin != margin) {
+                    position.bottomMargin = margin
+                    layoutParams = position
+                }
+            }
+        } else null
+        setContentView(frame)
+        refreshCallControls()
+    }
+
+    private fun list(content: LinearLayout, placeholder: String): ListView {
+        val box = FrameLayout(this)
+        val empty = text(placeholder, 15, BelkaStyle.muted).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(26), 0, dp(26), 0)
+            setLineSpacing(dp(4).toFloat(), 1f)
+        }
+        val list = ListView(this).apply {
+            divider = null
+            setPadding(dp(16), dp(4), dp(16), dp(10))
+            clipToPadding = false
+            selector = touch(Color.TRANSPARENT, 14)
+            scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
+        }
+        box.addView(list, FrameLayout.LayoutParams(-1, -1))
+        box.addView(empty, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+        list.emptyView = empty
+        content.addView(box, LinearLayout.LayoutParams(-1, 0, 1f))
+        return list
+    }
+
+    private fun rows(view: ListView, labels: List<DirectoryRow>, empty: String, onTap: (Int) -> Unit) {
+        (view.emptyView as TextView).text = empty
+        view.adapter = object : ArrayAdapter<DirectoryRow>(this, android.R.layout.simple_list_item_1, labels) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                ((convertView as? DirectoryTile) ?: DirectoryTile()).apply { bind(requireNotNull(getItem(position))) }
+        }
+        view.onItemClickListener = AdapterView.OnItemClickListener { _, _, index, _ -> onTap(index) }
+    }
+
+    private inner class DirectoryTile : FrameLayout(this@NativeActivity) {
+        private val row = horizontal().apply {
+            background = shape(BelkaStyle.surface, 14, BelkaStyle.outline)
+            setPadding(dp(10), dp(10), dp(11), dp(10))
+            minimumHeight = dp(66)
+        }
+        private val title = text("", 16, bold = true).apply { limitLine() }
+        private val detail = text("", 13, BelkaStyle.muted).apply { limitLine() }
+
+        init {
+            setPadding(0, 0, 0, dp(6))
+            row.addView(vertical().apply {
+                setPadding(dp(11), 0, dp(6), 0)
+                addView(title)
+                addView(detail)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(View(context).apply {
+                foreground = BelkaIcon.NEXT.drawable(BelkaStyle.muted, dp(18))
+                foregroundGravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(dp(20), dp(28)))
+            addView(row, LayoutParams(-1, -2))
+        }
+
+        fun bind(item: DirectoryRow) {
+            if (row.childCount == 3) row.removeViewAt(0)
+            row.addView(avatar(item.title, item.avatar, item.icon, 42), 0)
+            title.text = item.title
+            title.setTextColor(item.titleColor)
+            detail.text = item.detail
+        }
+    }
+
+    private inner class MessageBubble : FrameLayout(this@NativeActivity) {
+        private val meta = text("", 12, BelkaStyle.muted).apply { limitLine() }
+        private val message = text("", 15).apply {
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setLineSpacing(dp(2).toFloat(), 1f)
+        }
+        private val fileTitle = text("", 14, bold = true)
+        private val fileWarn = text(
+            "⚠ Не открывай файлы от незнакомых людей — они могут быть опасны. Файлообмен зависит от внешних сайтов и может временно не работать.",
+            11, BelkaStyle.danger,
+        )
+        private val fileOpen = button("Открыть") {}
+        private val fileDownload = button("Скачать") {}
+        private val fileCard = vertical().apply {
+            visibility = View.GONE
+            setPadding(dp(12), dp(2), dp(12), dp(10))
+            addView(fileTitle)
+            addView(fileWarn.apply { setPadding(0, dp(4), 0, dp(6)) })
+            val row = horizontal()
+            row.addView(fileOpen, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(0, 0, dp(3), 0) })
+            row.addView(fileDownload, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, 0, 0) })
+            addView(row)
+        }
+        private val voicePlay = button("▶") {}
+        private val voiceLabel = text("", 13, BelkaStyle.muted)
+        private val voiceRow = horizontal().apply {
+            visibility = View.GONE
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            addView(voicePlay, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(10) })
+            addView(voiceLabel)
+        }
+        private val bubble = vertical().apply { addView(meta); addView(message); addView(voiceRow); addView(fileCard) }
+        private val alignment = LayoutParams(-2, -2)
+
+        init {
+            setPadding(0, dp(5), 0, dp(5))
+            addView(bubble, alignment)
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val max = (MeasureSpec.getSize(widthMeasureSpec) * .84f).toInt().coerceAtMost(dp(560))
+            meta.maxWidth = max
+            message.maxWidth = max
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+
+        fun bind(item: ChatMessage) {
+            val edge = if (item.own) Gravity.END else Gravity.START
+            alignment.gravity = edge
+            bubble.gravity = edge
+            meta.gravity = edge
+            meta.setPadding(dp(4), 0, dp(4), dp(3))
+            val time = if (item.timestamp > 0) "  ·  ${clock.format(Date(item.timestamp * 1000))}" else ""
+            val authorText = SpannableStringBuilder(item.author).apply {
+                setSpan(ForegroundColorSpan(item.authorColor), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            val timeText = SpannableStringBuilder(time).apply {
+                setSpan(ForegroundColorSpan(BelkaStyle.muted), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            meta.text = authorText.append(timeText)
+            meta.isClickable = item.userId > 0
+            meta.setOnClickListener { if (item.userId > 0) openProfile(item.userId, item.serverId) }
+            message.text = item.body
+            // Долгое нажатие в любом месте пузыря (включая кнопки внутри):
+            // удаление сообщения с сервера с подтверждением.
+            val onLongMessage: (View) -> Boolean = { confirmDeleteMessage(item) }
+            bubble.setOnLongClickListener(onLongMessage)
+            setOnLongClickListener(onLongMessage)
+            message.setOnLongClickListener(onLongMessage)
+            meta.setOnLongClickListener(onLongMessage)
+            voicePlay.setOnLongClickListener(onLongMessage)
+            fileOpen.setOnLongClickListener(onLongMessage)
+            fileDownload.setOnLongClickListener(onLongMessage)
+            val voice = parseVoiceMarker(item.body)
+            if (voice == null) {
+                voiceRow.visibility = View.GONE
+                voicePlay.tag = null
+                message.visibility = View.VISIBLE
+            } else {
+                val (voiceId, voiceDur) = voice
+                message.visibility = View.GONE
+                fileCard.visibility = View.GONE
+                voiceRow.visibility = View.VISIBLE
+                val played = listenedVoices.contains(voiceId) && !voiceCache.containsKey(voiceId)
+                voiceLabel.text = fmtVoiceDur(voiceDur) + if (played) " · прослушано" else ""
+                voicePlay.text = if (played) "✓" else "▶"
+                voicePlay.isEnabled = !played
+                // Tag = id голосового: колбэки плеера сверяются с ним, чтобы не
+                // трогать кнопку, которую ListView уже переиспользовал под другое сообщение.
+                voicePlay.tag = voiceId
+                voicePlay.setOnClickListener { playVoiceMessage(voiceId, item.id, voicePlay) }
+                if (played) {
+                    // дальше card-логика ниже не нужна для голосовых
+                    message.background = shape(
+                        if (item.own) BelkaStyle.mix(BelkaStyle.surface, accent, .12f) else BelkaStyle.surface,
+                        14, if (item.own) BelkaStyle.mix(BelkaStyle.outline, accent, .34f) else BelkaStyle.outline,
+                    )
+                    return
+                }
+            }
+            val card = FileShare.card(item.body)
+            if (card == null) {
+                fileCard.visibility = View.GONE
+            } else {
+                fileCard.visibility = View.VISIBLE
+                fileTitle.text = if (card.sizeText.isNotBlank()) "📎 ${card.name} (${card.sizeText})" else "📎 ${card.name}"
+                fileTitle.setTextColor(BelkaStyle.ink)
+                fileOpen.visibility = if (card.previewable) View.VISIBLE else View.GONE
+                fileOpen.setOnClickListener {
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(card.url))) }
+                        .onFailure { toast("Не удалось открыть файл") }
+                }
+                fileDownload.setOnClickListener {
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(card.url))) }
+                        .onFailure { toast("Не удалось открыть ссылку загрузки") }
+                }
+            }
+            message.background = shape(
+                if (item.own) BelkaStyle.mix(BelkaStyle.surface, accent, .12f) else BelkaStyle.surface,
+                14, if (item.own) BelkaStyle.mix(BelkaStyle.outline, accent, .34f) else BelkaStyle.outline,
+            )
+        }
+    }
+
+    private fun participantTile(
+        name: String, emoji: String, state: String, muted: Boolean,
+        ink: Int = BelkaStyle.ink, userId: Long = 0, speaking: Boolean = false,
+    ) = horizontal().apply {
+        setPadding(dp(10), dp(10), dp(10), dp(10))
+        background = touch(
+            BelkaStyle.surface, 14,
+            if (speaking) accent else BelkaStyle.outline,
+        )
+        addView(avatar(name, emoji, BelkaIcon.FRIENDS, 44, initial = true))
+        addView(vertical().apply {
+            setPadding(dp(12), 0, 0, 0)
+            addView(text(name, 15, ink, bold = true).apply { limitLine() })
+            addView(text(state, 12, if (muted) BelkaStyle.danger else BelkaStyle.muted).apply { limitLine() })
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        // Индикатор онлайна/говорения справа, как кругляшки на сайте.
+        addView(View(this@NativeActivity).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(10), dp(10))
+            background = shape(if (speaking) accent else BelkaStyle.muted, 5)
+        })
+    }
+
+    /**
+     * Плейт участника: размер под аспект его кадра (ландшафт — широкий,
+     * вертикальная камера с телефона — узкий по центру), тап разворачивает
+     * в фокус, повторный тап сворачивает обратно.
+     */
+    private fun plateView(userId: Long, name: String, kind: Int, speaking: Boolean = false): View {
+        val key = userId * 10 + kind
+        val frame = latestFrames[key]
+        val focused = expandedUserId == userId && expandedKind == kind
+        val maxPlateHeight = if (focused) 300 else 220
+        val screenW = resources.displayMetrics.widthPixels / resources.displayMetrics.density - 20
+        val (plateW, plateH) = if (frame != null && frame.width > 0 && frame.height > 0) {
+            val aspect = frame.width.toFloat() / frame.height
+            if (aspect >= 1f) {
+                screenW.toInt() to (screenW / aspect).toInt().coerceIn(84, maxPlateHeight)
+            } else {
+                (maxPlateHeight * aspect).toInt().coerceIn(84, maxPlateHeight) to maxPlateHeight
+            }
+        } else 160 to 120
+        val plate = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            layoutParams = LinearLayout.LayoutParams(dp(plateW), dp(plateH)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(8)
+            }
+            if (focused || speaking) {
+                outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: android.graphics.Outline) {
+                        outline.setRect(0, 0, view.width, view.height)
+                    }
+                }
+                foreground = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                    setColor(0x00000000)
+                    setStroke(dp(3), accent)
+                }
+            }
+            setOnClickListener {
+                // Повторный клик по сфокусированному плейту — свернуть обратно.
+                if (focused) {
+                    expandedUserId = null
+                } else {
+                    expandedUserId = userId
+                    expandedKind = kind
+                }
+                refreshCallControls()
+            }
+        }
+        val image = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = FrameLayout.LayoutParams(-1, -1)
+        }
+        frame?.let { image.setImageBitmap(it) }
+        videoViews[key] = image
+        plate.addView(image)
+        val chip = text(name + if (kind == 2) " · экран" else "", 11, BelkaStyle.ink, bold = true).apply {
+            setBackgroundColor(0x99000000.toInt())
+            setPadding(dp(8), dp(3), dp(8), dp(3))
+        }
+        plate.addView(chip, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
+            setMargins(dp(6), 0, 0, dp(6))
+        })
+        return plate
+    }
+
+    private fun callControl(button: Button, icon: BelkaIcon, description: String, danger: Boolean, crossed: Boolean = false, active: Boolean = false) {
+        // Кнопки звонка — иконки без текста, как тулбар на сайте.
+        val ink = when {
+            active -> onColor(accent)
+            danger -> BelkaStyle.danger
+            else -> BelkaStyle.ink
+        }
+        button.apply {
+            text = ""
+            contentDescription = description
+            tooltipText = description
+            setTextColor(ink)
+            background = touch(
+                when {
+                    active -> accent
+                    danger -> BelkaStyle.dangerSurface
+                    else -> BelkaStyle.raised
+                }, 28, BelkaStyle.outline,
+            )
+            foreground = icon.drawable(ink, dp(24), crossed)
+            foregroundGravity = Gravity.CENTER
+            minimumWidth = 0
+            minWidth = dp(52)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+    }
+
+    private fun dialogBody(field: EditText) = vertical().apply {
+        setPadding(dp(18), dp(8), dp(18), 0)
+        addView(field)
+    }
+
+    private fun prompt(label: String, onSave: (String) -> Unit) {
+        val field = input(label)
+        AlertDialog.Builder(this).setTitle(label).setView(dialogBody(field))
+            .setPositiveButton("Готово") { _, _ -> field.text.toString().trim().takeIf(String::isNotEmpty)?.let(onSave) }
+            .setNegativeButton("Отмена", null).show()
+    }
+    private fun toast(value: String?) {
+        if (!value.isNullOrBlank()) Toast.makeText(this, value.take(300), Toast.LENGTH_LONG).show()
+    }
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Поворот телефона: плейты звонка перестраиваются под новую ширину
+        // (ландшафтная демка занимает всю ширину, а не теряется в портрете),
+        // разговор/звонок при этом не пересоздаётся (configChanges в манифесте).
+        refreshCallControls()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Вернулись из системных настроек «установка из неизвестных источников»?
+        if (updatePendingInstall) {
+            updatePendingInstall = false
+            if (packageManager.canRequestPackageInstalls() && updateAvailable()) startUpdateDownload()
+        }
+    }
+
+    override fun onDestroy() {
+        ++serial
+        stopCamera()
+        stopScreen()
+        incoming?.dismiss()
+        stopRing()
+        runCatching { notifPlayer?.release() }
+        notifPlayer = null
+        runCatching { voiceRecorder?.release() }
+        voiceRecorder = null
+        runCatching { voicePlayer?.release() }
+        voicePlayer = null
+        if (callForeground) stopService(Intent(this, CallService::class.java))
+        calls?.close()
+        connection?.let { active -> worker.execute { active.close() } }
+        worker.shutdown()
+        super.onDestroy()
+    }
+}

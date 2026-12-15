@@ -1,0 +1,10 @@
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors><certificates src="system"/></trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain>200:da75:eb68:e589:12a9:ce76:3092:a3c8</domain>
+        <domain>[200:da75:eb68:e589:12a9:ce76:3092:a3c8]</domain>
+        <trust-anchors><certificates src="@raw/router_certificate"/></trust-anchors>
+    </domain-config>
+</network-security-config>

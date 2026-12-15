@@ -1,0 +1,13 @@
+<resources>
+    <style name="BelkaTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#110E0D</item>
+        <item name="android:colorBackground">#110E0D</item>
+        <item name="android:colorBackgroundFloating">#241D1A</item>
+        <item name="android:colorAccent">#FFFFFF</item>
+        <item name="android:statusBarColor">#110E0D</item>
+        <item name="android:navigationBarColor">#110E0D</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

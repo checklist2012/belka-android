@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "clearnet": [
+    { "name": "Belka (основная)", "url": "https://belka.djparkour.space" }
+  ],
+  "ygg": [
+    { "name": "Belka на роутере", "url": "https://[200:da75:eb68:e589:12a9:ce76:3092:a3c8]:8443" }
+  ]
+}
