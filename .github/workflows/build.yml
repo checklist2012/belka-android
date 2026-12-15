@@ -52,6 +52,8 @@ jobs:
         env:
           BELKA_ANDROID_KEY_PASSWORD: ${{ secrets.BELKA_ANDROID_KEY_PASSWORD }}
           ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          # sum.golang.org периодически отдаёт stream error посреди gomobile-ставилки.
+          GOSUMDB: 'off'
         run: |
           mkdir -p release
           sh android/build.sh "$GITHUB_WORKSPACE/release/belka.apk"
