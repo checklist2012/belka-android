@@ -364,15 +364,16 @@ install via the system installer (`UpdateProvider`, content://).
 
 There are three places for new servers, from widest reach to narrowest:
 
-1. **The shared list on GitHub (every client sees it).** Open the `instances.json`
-   file at the root of this repository on GitHub → the pencil (Edit) button →
-   add one line to the right array:
-   - Clearnet/VPS: `{"name": "My VPS", "url": "https://chat.example.org"}` into `clearnet`;
-   - router/Ygg: `{"name": "My router", "url": "https://[200:xxxx::1]:8443"}` into `ygg`.
-   The name is what users see; the url has no trailing slash; IPv6 goes in square brackets.
-   Commit changes. The rest is automatic: Android pulls the file when the server
-   selection screen opens, and Belka servers sync the list from GitHub at startup
-   and daily, serving it from their own `/instances.json`.
+1. **Per-type lists on GitHub (every client sees them).** Each type has its own file
+   at the root of its own repository: Clearnet instances — `belka-clearnet/instances.json`
+   (the `clearnet` array), Ygg instances — `belka-yggdrasil/instances.json` (the `ygg` array).
+   Open the file you need on GitHub → the pencil (Edit) button → add one line:
+   `{"name": "Clearnet instance", "url": "https://chat.example.org"}` (Clearnet) or
+   `{"name": "Yggdrasil instance", "url": "https://[200:xxxx::1]:8443"}` (Ygg).
+   The name is the label users see; the url has no trailing slash; IPv6 goes in square brackets.
+   Commit changes. The rest is automatic: servers of that type pull the list at startup
+   and daily and serve it from their `/instances.json`, and Android pulls both files
+   plus this repository's `instances.json` when the server selection screen opens.
 2. **A file on the server itself.** `instances.json` sits in the server's data
    directory (VPS: `/var/lib/belka-clearnet/instances.json`; router:
    `/etc/belka/data/instances.json`) — the server creates it itself on first start,
@@ -418,5 +419,5 @@ Accounts are not linked between instances: on a new server you register separate
 
 ## License
 
-Add a LICENSE file of your choice here when publishing the repository.
+MIT — see the `LICENSE` file at the repository root.
 Third-party component licenses: `android/THIRD-PARTY-NOTICES.md`, `android/licenses/`.

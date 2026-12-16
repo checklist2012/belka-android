@@ -51,93 +51,90 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 class NativeActivity : Activity() {
-    private val worker = Executors.newSingleThreadExecutor()
-    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private val prefs by lazy { getSharedPreferences("belka-native", MODE_PRIVATE) }
-    private var connection: Connection? = null
-    private var identity: Identity? = null
-    private var calls: Calls? = null
-    private var network = Network.CLEAR
-    private var serial = 0L
-    private var page: Page = Page.Login
-    private val history = ArrayDeque<Page>()
-    private var incoming: AlertDialog? = null
-    private var incomingId: Long? = null
-    private var returnButton: Button? = null
-    private var peopleList: LinearLayout? = null
-    private val videoViews = java.util.concurrent.ConcurrentHashMap<Long, ImageView>()
-    private var roleColors = mapOf<Long, Int>()
-    private var roleColorServerId: Long? = null
-    private var micButton: Button? = null
-    private var earsButton: Button? = null
-    private var cameraButton: Button? = null
-    private var screenButton: Button? = null
-    private var speakerButton: Button? = null
-    private var cameraCapturer: CameraCapturer? = null
-    private var screenCapturer: ScreenCapturer? = null
-    private var pendingCamera = false
-    private var cameraFront = false
-    private var callLabel: TextView? = null
-    private var ringtone: android.media.MediaPlayer? = null
-    private var notifPlayer: android.media.MediaPlayer? = null
-    private var rootFrame: FrameLayout? = null
-    private var clearnetDrop: View? = null
-    private var clearnetDropRing: CountdownRing? = null
-    private var clearnetProbeDone = false
-    private var yggWatchdogStarted = false
-    private var yggWatchdogAttempt = 0
-    private var voiceRecorder: MediaRecorder? = null
-    private var voiceFile: java.io.File? = null
-    private var voiceStartedAt = 0L
-    private var voiceTimerRunnable: Runnable? = null
-    private var voiceBarView: LinearLayout? = null
-    private var voiceTimerView: TextView? = null
-    private var voicePlayer: MediaPlayer? = null
-    private var voicePlayingId: Long = -1
-    private var voicePrepared = false
-    private var voiceTmpFile: java.io.File? = null
+    internal val worker = Executors.newSingleThreadExecutor()
+    internal val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    internal val prefs by lazy { getSharedPreferences("belka-native", MODE_PRIVATE) }
+    internal var connection: Connection? = null
+    internal var identity: Identity? = null
+    internal var calls: Calls? = null
+    internal var network = Network.CLEAR
+    internal var serial = 0L
+    internal var page: Page = Page.Login
+    internal val history = ArrayDeque<Page>()
+    internal var incoming: AlertDialog? = null
+    internal var incomingId: Long? = null
+    internal var returnButton: Button? = null
+    internal var peopleList: LinearLayout? = null
+    internal val videoViews = java.util.concurrent.ConcurrentHashMap<Long, ImageView>()
+    internal var roleColors = mapOf<Long, Int>()
+    internal var roleColorServerId: Long? = null
+    internal var micButton: Button? = null
+    internal var earsButton: Button? = null
+    internal var cameraButton: Button? = null
+    internal var screenButton: Button? = null
+    internal var speakerButton: Button? = null
+    internal var cameraCapturer: CameraCapturer? = null
+    internal var screenCapturer: ScreenCapturer? = null
+    internal var pendingCamera = false
+    internal var cameraFront = false
+    internal var callLabel: TextView? = null
+    internal var ringtone: android.media.MediaPlayer? = null
+    internal var notifPlayer: android.media.MediaPlayer? = null
+    internal var rootFrame: FrameLayout? = null
+    internal var yggWatchdogStarted = false
+    internal var yggWatchdogAttempt = 0
+    internal var voiceRecorder: MediaRecorder? = null
+    internal var voiceFile: java.io.File? = null
+    internal var voiceStartedAt = 0L
+    internal var voiceTimerRunnable: Runnable? = null
+    internal var voiceBarView: LinearLayout? = null
+    internal var voiceTimerView: TextView? = null
+    internal var voicePlayer: MediaPlayer? = null
+    internal var voicePlayingId: Long = -1
+    internal var voicePrepared = false
+    internal var voiceTmpFile: java.io.File? = null
 
     // ── Обновления Android-клиента ──────────────────────────────────────
     // Выбранный инстанс сервера (свой или из списка): URL + отображаемое имя.
-    private var chosenInstanceName: String = ""
-    private var transportUrl: String = ""
+    internal var chosenInstanceName: String = ""
+    internal var transportUrl: String = ""
     // Последний загруженный список инстансов по сетям: фолбэк при недоступности выбранного.
-    private var instanceCache: Map<Network, List<Pair<String, String>>> = emptyMap()
-    private var updateLatestCode = 0L
-    private var updateLatestName = ""
-    private var updateLatestSha = ""
-    private var updateLatestSize = 0L
-    private var updateChecked = false
-    private var updatePromptShown = false
-    private var updateDownloading = false
+    internal var instanceCache: Map<Network, List<Pair<String, String>>> = emptyMap()
+    internal var updateLatestCode = 0L
+    internal var updateLatestName = ""
+    internal var updateLatestSha = ""
+    internal var updateLatestSize = 0L
+    internal var updateChecked = false
+    internal var updatePromptShown = false
+    internal var updateDownloading = false
     @Volatile private var updateCancel = false
-    private var updatePendingInstall = false
-    private var updateStatusView: TextView? = null
-    private var updateActionButton: Button? = null
-    private val voiceCache = HashMap<Long, ByteArray>()
-    private val listenedVoices = HashSet<Long>()
+    internal var updatePendingInstall = false
+    internal var updateStatusView: TextView? = null
+    internal var updateActionButton: Button? = null
+    internal val voiceCache = HashMap<Long, ByteArray>()
+    internal val listenedVoices = HashSet<Long>()
 
-    private var expandedUserId: Long? = null
-    private var expandedKind: Int = 1
-    private val latestFrames = java.util.concurrent.ConcurrentHashMap<Long, android.graphics.Bitmap>()
-    private val frameTimes = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+    internal var expandedUserId: Long? = null
+    internal var expandedKind: Int = 1
+    internal val latestFrames = java.util.concurrent.ConcurrentHashMap<Long, android.graphics.Bitmap>()
+    internal val frameTimes = java.util.concurrent.ConcurrentHashMap<Long, Long>()
     // Кадры, ждущие UI-потока: при перестройке плейтов (поворот) очередь
     // runOnUiThread раньше забивалась десятками битмапов по 2 МБ.
-    private val pendingFrames = java.util.concurrent.ConcurrentHashMap<Long, android.graphics.Bitmap>()
-    private val framePosted = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
-    private var callTicker: Runnable? = null
-    private var refreshing = false
-    private var chatDotsRunnable: Runnable? = null
-    private var refreshAgain = false
-    private var isAdmin = false
-    private var callForeground = false
-    private var totpEnabled = false
-    private var messageAdapter: ArrayAdapter<ChatMessage>? = null
-    private var messageView: ListView? = null
-    private var settingsScroll: ScrollView? = null
-    private var accent = Color.WHITE
-    private val clock by lazy { android.text.format.DateFormat.getTimeFormat(this) }
-    private val PERMISSION_DEFS = listOf(
+    internal val pendingFrames = java.util.concurrent.ConcurrentHashMap<Long, android.graphics.Bitmap>()
+    internal val framePosted = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+    internal var callTicker: Runnable? = null
+    internal var refreshing = false
+    internal var chatDotsRunnable: Runnable? = null
+    internal var refreshAgain = false
+    internal var isAdmin = false
+    internal var callForeground = false
+    internal var totpEnabled = false
+    internal var messageAdapter: ArrayAdapter<ChatMessage>? = null
+    internal var messageView: ListView? = null
+    internal var settingsScroll: ScrollView? = null
+    internal var accent = Color.WHITE
+    internal val clock by lazy { android.text.format.DateFormat.getTimeFormat(this) }
+    internal val PERMISSION_DEFS = listOf(
         "manage_server" to L10n.t(R.string.belka_str_019),
         "manage_roles" to L10n.t(R.string.belka_str_020),
         "manage_channels" to L10n.t(R.string.belka_str_021),
@@ -148,16 +145,16 @@ class NativeActivity : Activity() {
         "join_voice" to L10n.t(R.string.belka_str_026),
     )
 
-    private data class ChatMessage(
+    internal data class ChatMessage(
         val author: String, val body: String, val timestamp: Long, val own: Boolean,
         val userId: Long = 0, val authorColor: Int = BelkaStyle.ink, val serverId: Long? = null,
         val id: Long = 0,
     )
-    private data class DirectoryRow(
+    internal data class DirectoryRow(
         val title: String, val detail: String, val icon: BelkaIcon, val avatar: String = "",
         val titleColor: Int = BelkaStyle.ink,
     )
-    private sealed interface Page {
+    internal sealed interface Page {
         data object Login : Page
         data class Directory(val type: String) : Page
         data class Server(val id: Long, val name: String) : Page
@@ -185,14 +182,14 @@ class NativeActivity : Activity() {
         if (saved == null) choose() else connectTransport(Network.valueOf(saved))
     }
 
-    private fun instanceFor(network: Network): Pair<String, String> {
+    internal fun instanceFor(network: Network): Pair<String, String> {
         val key = network.name.lowercase()
         val url = prefs.getString("inst_${key}_url", null)?.takeIf(String::isNotBlank) ?: network.url
         val name = prefs.getString("inst_${key}_name", null)?.takeIf(String::isNotBlank) ?: ""
         return url to name
     }
 
-    private fun saveInstance(network: Network, url: String, name: String) {
+    internal fun saveInstance(network: Network, url: String, name: String) {
         val key = network.name.lowercase()
         prefs.edit()
             .putString("inst_${key}_url", url)
@@ -200,9 +197,9 @@ class NativeActivity : Activity() {
             .apply()
     }
 
-    private data class CustomInstance(val name: String, val url: String, val network: String)
+    internal data class CustomInstance(val name: String, val url: String, val network: String)
 
-    private fun customInstances(): List<CustomInstance> = runCatching {
+    internal fun customInstances(): List<CustomInstance> = runCatching {
         val arr = JSONArray(prefs.getString("inst_custom_v1", "[]"))
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
@@ -211,7 +208,7 @@ class NativeActivity : Activity() {
         }
     }.getOrDefault(emptyList())
 
-    private fun saveCustomInstance(network: Network, name: String, url: String) {
+    internal fun saveCustomInstance(network: Network, name: String, url: String) {
         val arr = JSONArray(prefs.getString("inst_custom_v1", "[]") ?: "[]")
         val next = JSONArray()
         for (c in customInstances()) {
@@ -221,7 +218,7 @@ class NativeActivity : Activity() {
         prefs.edit().putString("inst_custom_v1", next.toString()).apply()
     }
 
-    private fun connect(
+    internal fun connect(
         next: Network, instanceUrl: String? = null, instanceName: String = "",
         afterConnect: ((Network, String, String) -> Unit)? = null,
     ) {
@@ -314,7 +311,7 @@ class NativeActivity : Activity() {
      * перезапускаем её с ротацией пиров: раз в 30 секунд лёгкая проба
      * /stats, два провала подряд — рестарт ноды.
      */
-    private fun startYggWatchdog() {
+    internal fun startYggWatchdog() {
         if (yggWatchdogStarted) return
         yggWatchdogStarted = true
         kotlin.concurrent.thread(name = "belka-ygg-watchdog") {
@@ -341,117 +338,12 @@ class NativeActivity : Activity() {
         }
     }
 
-    /** Раз за запуск проверяем Clearnet, если сидим на Yggdrasil. */
-    private fun probeClearnetOnce() {
-        if (clearnetProbeDone || network != Network.YGG) return
-        if (prefs.getBoolean("clearnetHintOff", false)) return
-        clearnetProbeDone = true
-        worker.execute {
-            val reachable = runCatching {
-                Connection.start(this, Network.CLEAR).use { it.probe() }
-            }.getOrDefault(false)
-            if (reachable) runOnUiThread {
-                if (!isDestroyed && network == Network.YGG) showClearnetDrop()
-            }
-        }
-    }
-
-    private fun showClearnetDrop() {
-        if (prefs.getBoolean("clearnetHintOff", false)) return
-        // Во время звонка подсказку не показываем: она перекрывает экран сверху,
-        // и случайный тап по «Перейти на Clearnet» посреди демки/звонка
-        // уводил на другой аккаунт без понятной причины.
-        if (calls?.place != null || calls?.pending != null) return
-        dismissClearnetDrop()
-        val root = rootFrame ?: return
-        val ring = CountdownRing().apply { layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)) }
-        clearnetDropRing = ring
-        val texts = vertical().apply {
-            addView(text(L10n.t(R.string.belka_str_035), 15, bold = true))
-            addView(text(L10n.t(R.string.belka_str_036), 12, BelkaStyle.muted))
-            addView(text(L10n.t(R.string.belka_str_037), 10, BelkaStyle.muted))
-        }
-        val go = button(L10n.t(R.string.belka_str_038), primary = true) {
-            dismissClearnetDrop()
-            switchNetworkTo(Network.CLEAR)
-        }
-        val close = button(L10n.t(R.string.belka_str_039)) { dismissClearnetDrop() }
-        val row = horizontal().apply {
-            addView(ring)
-            addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(10), 0, dp(6), 0) })
-        }
-        val card = vertical().apply {
-            background = shape(BelkaStyle.raised, 18, BelkaStyle.outline)
-            elevation = dp(8).toFloat()
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            addView(row)
-            val actions = horizontal()
-            actions.addView(go, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(0, 0, dp(4), 0) })
-            actions.addView(close, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), 0, 0, 0) })
-            addView(actions)
-        }
-        val holder = FrameLayout(this).apply {
-            background = shape(Color.TRANSPARENT, 18)
-            addView(card, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply {
-                setMargins(dp(14), dp(10), dp(14), 0)
-            })
-        }
-        clearnetDrop = holder
-        root.addView(holder, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
-        // Отсчёт 7 секунд: кольцо тает, потом подсказка уходит сама.
-        val deadline = android.os.SystemClock.elapsedRealtime() + 15_000
-        val tick = object : Runnable {
-            override fun run() {
-                if (clearnetDrop !== holder) return
-                val left = deadline - android.os.SystemClock.elapsedRealtime()
-                if (left <= 0) { dismissClearnetDrop(); return }
-                ring.fraction = left / 15_000f
-                ring.invalidate()
-                window.decorView.postDelayed(this, 100)
-            }
-        }
-        ring.fraction = 1f
-        window.decorView.postDelayed(tick, 100)
-    }
-
-    private fun dismissClearnetDrop() {
-        clearnetDrop?.let { (it.parent as? ViewGroup)?.removeView(it) }
-        clearnetDrop = null
-        clearnetDropRing = null
-    }
-
-    private inner class CountdownRing : View(this@NativeActivity) {
-        var fraction = 1f
-        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            style = android.graphics.Paint.Style.STROKE
-            strokeWidth = dp(3).toFloat()
-            color = BelkaStyle.ink
-            strokeCap = android.graphics.Paint.Cap.ROUND
-        }
-        private val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = BelkaStyle.ink
-            textAlign = android.graphics.Paint.Align.CENTER
-            textSize = dp(12).toFloat()
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-        }
-        override fun onDraw(canvas: android.graphics.Canvas) {
-            val inset = dp(3).toFloat()
-            val rect = android.graphics.RectF(inset, inset, width - inset, height - inset)
-            paint.alpha = 70
-            canvas.drawArc(rect, 0f, 360f, false, paint)
-            paint.alpha = 255
-            canvas.drawArc(rect, -90f, 360f * fraction.coerceIn(0f, 1f), false, paint)
-            val seconds = kotlin.math.ceil(fraction * 15f).toInt().coerceIn(0, 15)
-            canvas.drawText(seconds.toString(), width / 2f, height / 2f + dp(4).toFloat(), textPaint)
-        }
-    }
-
-    private fun pins(network: Network, baseUrl: String = network.url): android.content.SharedPreferences {
+    internal fun pins(network: Network, baseUrl: String = network.url): android.content.SharedPreferences {
         val suffix = if (baseUrl.trimEnd('/') == network.url.trimEnd('/')) "" else "-${instanceKey(baseUrl)}"
         return getSharedPreferences("pins-${network.name}$suffix", MODE_PRIVATE)
     }
 
-    private fun restore(api: Connection): Identity? {
+    internal fun restore(api: Connection): Identity? {
         val saved = SavedSession(this, api.network, api.baseUrl)
         return try {
             val data = saved.read() ?: return null
@@ -466,7 +358,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun enter(user: Identity) {
+    internal fun enter(user: Identity) {
         val api = connection ?: return
         identity = user
         calls = Calls(this, api, user, worker, ::event, ::handleVideoFrame).also { client ->
@@ -480,7 +372,6 @@ class NativeActivity : Activity() {
             != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 11)
         }
-        probeClearnetOnce()
         startYggWatchdog()
         // Тихая проверка обновления при входе: диалог — только если есть новая
         // версия и пользователь не откладывал именно её.
@@ -492,7 +383,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun awaitYgg(candidate: Connection) {
+    internal fun awaitYgg(candidate: Connection) {
         // Ноде нужно время на схождение маршрутов до сервера. Раньше рестарт
         // каждые ~9 секунд вечно обнулял конвергенцию: в логе ноды шли циклы
         // «несколько пиров подключились -> Stopping...» без единого доходимого
@@ -533,154 +424,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private data class InstanceEntry(val name: String, val url: String, val network: Network)
-
-    /** Парсинг instances.json (обе сети) в плоский список с сетью у каждой записи. */
-    private fun parseInstances(json: JSONObject): List<InstanceEntry> {
-        val out = mutableListOf<InstanceEntry>()
-        for ((key, net) in listOf("clearnet" to Network.CLEAR, "ygg" to Network.YGG)) {
-            val arr = json.optJSONArray(key) ?: continue
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val u = o.optString("url").trim().trimEnd('/')
-                if (u.isNotBlank()) out.add(InstanceEntry(o.optString("name").ifBlank { u }, u, net))
-            }
-        }
-        return out
-    }
-
-    /** Сырой JSON списка инстансов по обычному HTTPS (GitHub raw). */
-    private fun fetchInstancesJson(url: String): JSONObject? = runCatching {
-        val client = okhttp3.OkHttpClient.Builder()
-            .connectTimeout(3, java.util.concurrent.TimeUnit.SECONDS)
-            .readTimeout(4, java.util.concurrent.TimeUnit.SECONDS)
-            .build()
-        client.newCall(okhttp3.Request.Builder().url(url).get().build()).execute().use { reply ->
-            if (reply.isSuccessful) JSONObject(reply.body?.string().orEmpty()) else null
-        }
-    }.getOrNull()
-
-    /**
-     * Подключаем транспорт выбранной сети (для Ygg — поднимаем ноду и ждём
-     * сходимости), НЕ входим в аккаунт: дальше страница выбора инстанса.
-     */
-    private fun connectTransport(next: Network) {
-        val (url, name) = instanceFor(next)
-        connect(next, url, name) { target, usedUrl, _ ->
-            transportUrl = usedUrl
-            show(Page.InstancePick(target))
-        }
-    }
-
-    private fun initialInstanceEntries(): List<InstanceEntry> {
-        val byUrl = LinkedHashMap<String, InstanceEntry>()
-        fun add(e: InstanceEntry) {
-            if (e.url.isNotBlank()) byUrl.putIfAbsent(e.url, e)
-        }
-        for (net in listOf(Network.CLEAR, Network.YGG)) {
-            val (savedUrl, savedName) = instanceFor(net)
-            if (savedUrl != net.url) add(InstanceEntry(savedName.ifBlank { L10n.t(R.string.belka_str_042) }, savedUrl, net))
-            add(InstanceEntry(if (net == Network.CLEAR) L10n.t(R.string.belka_str_043) else L10n.t(R.string.belka_str_044), net.url, net))
-        }
-        customInstances().forEach { c ->
-            runCatching { add(InstanceEntry(c.name, c.url, Network.valueOf(c.network))) }
-        }
-        return byUrl.values.toList()
-    }
-
-    private fun renderInstanceRows(list: LinearLayout, current: Network, entries: List<InstanceEntry>) {
-        list.removeAllViews()
-        for (net in listOf(current, otherNetwork())) {
-            val rows = entries.filter { it.network == net }
-            if (rows.isEmpty()) continue
-            list.addView(sectionLabel(net.label).apply { setPadding(dp(2), dp(10), 0, dp(6)) })
-            for (entry in rows) {
-                val cell = vertical().apply {
-                    setPadding(dp(14), dp(10), dp(14), dp(10))
-                    background = touch(BelkaStyle.raised, 12, BelkaStyle.outline)
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener { connect(entry.network, entry.url, entry.name) }
-                }
-                val title = entry.name + if (entry.url == transportUrl) L10n.t(R.string.belka_str_045) else ""
-                cell.addView(text(title, 15, bold = true))
-                cell.addView(text(entry.url, 12, BelkaStyle.muted))
-                list.addView(cell, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-            }
-        }
-        list.addView(button(L10n.t(R.string.belka_str_046)) {
-            val field = input(L10n.t(R.string.belka_str_047), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
-            AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_str_048)).setView(dialogBody(field))
-                .setPositiveButton(L10n.t(R.string.belka_str_049)) { _, _ -> addCustomAndConnect(field.text.toString(), Network.CLEAR) }
-                .setNeutralButton(L10n.t(R.string.belka_str_050)) { _, _ -> addCustomAndConnect(field.text.toString(), Network.YGG) }
-                .setNegativeButton(L10n.t(R.string.belka_str_051), null).show()
-        }.apply { setPadding(0, dp(10), 0, 0) })
-    }
-
-    private fun addCustomAndConnect(rawUrl: String, network: Network) {
-        val url = rawUrl.trim().trimEnd('/')
-        if (!url.startsWith("https://") && !url.startsWith("http://")) {
-            toast(L10n.t(R.string.belka_str_052))
-            return
-        }
-        val name = runCatching { java.net.URI(url).host }.getOrNull()?.takeIf(String::isNotBlank) ?: url
-        saveCustomInstance(network, name, url)
-        connect(network, url, name)
-    }
-
-    /**
-     * Страница выбора инстанса после успешного подключения транспорта:
-     * обе сети доступны (Ygg-нода уже поднята, Clearnet и так работает).
-     * Список: дефолты/свои — сразу; серверный /instances.json через живое
-     * соединение и GitHub-список — параллельно с дедлайном 4 с, недоступность
-     * внешних источников вход не блокирует. Выбор инстанса без сохранённой
-     * сессии открывает логин/регистрацию именно на нём (базы у инстансов разные).
-     */
-    private fun instancePickPage(current: Network) {
-        val content = vertical()
-        val headerRow = header(content, L10n.t(R.string.belka_str_053), true, if (connection != null) L10n.t(R.string.belka_fmt_004, current.label) else L10n.t(R.string.belka_fmt_005, current.label))
-        (headerRow.getChildAt(0) as? View)?.setOnClickListener { choose() }
-        val list = vertical().apply { setPadding(dp(16), dp(4), dp(16), dp(16)) }
-        content.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        frame(content)
-        renderInstanceRows(list, current, initialInstanceEntries())
-        val api = connection
-        worker.execute {
-            val byUrl = LinkedHashMap<String, InstanceEntry>()
-            initialInstanceEntries().forEach { byUrl[it.url] = it }
-            fun merge(rows: List<InstanceEntry>) {
-                synchronized(byUrl) { rows.forEach { byUrl.putIfAbsent(it.url, it) } }
-            }
-            val fetchers = mutableListOf<Thread>()
-            fetchers += kotlin.concurrent.thread(name = "belka-instances") {
-                fetchInstancesJson(ServerConfig.INSTANCES_GITHUB_URL)?.let { merge(parseInstances(it)) }
-            }
-            if (api != null) {
-                fetchers += kotlin.concurrent.thread(name = "belka-instances") {
-                    runCatching { api.get("/instances.json") as? JSONObject }
-                        .getOrNull()?.let { merge(parseInstances(it)) }
-                }
-            }
-            val deadlineAt = android.os.SystemClock.elapsedRealtime() + 4_000
-            for (workerThread in fetchers) {
-                val remaining = deadlineAt - android.os.SystemClock.elapsedRealtime()
-                if (remaining <= 0) break
-                workerThread.join(remaining)
-            }
-            val entries = synchronized(byUrl) { byUrl.values.toList() }
-            instanceCache = mapOf(
-                Network.CLEAR to entries.filter { it.network == Network.CLEAR }.map { it.name to it.url },
-                Network.YGG to entries.filter { it.network == Network.YGG }.map { it.name to it.url },
-            )
-            runOnUiThread {
-                if (!isDestroyed && page == Page.InstancePick(current)) {
-                    renderInstanceRows(list, current, entries)
-                }
-            }
-        }
-    }
-
-    private fun choose() {
+    internal fun choose() {
         center(
             "Belka",
             L10n.t(R.string.belka_str_054) +
@@ -692,7 +436,7 @@ class NativeActivity : Activity() {
         )
     }
 
-    private fun login() {
+    internal fun login() {
         page = Page.Login
         val content = card()
         val name = input(L10n.t(R.string.belka_str_059))
@@ -742,11 +486,13 @@ class NativeActivity : Activity() {
         fullWidth(content, enter)
         fullWidth(content, register)
         content.addView(status)
-        fullWidth(content, button(L10n.t(R.string.belka_str_069), icon = BelkaIcon.SETTINGS, action = ::switchNetwork))
+        fullWidth(content, button(L10n.t(R.string.belka_str_back_instances), icon = BelkaIcon.SETTINGS) {
+            show(Page.InstancePick(network))
+        })
         frame(authScreen(content))
     }
 
-    private fun <T> request(block: (Connection) -> T, onError: (Exception) -> Unit = { toast(it.message) }, done: (T) -> Unit) {
+    internal fun <T> request(block: (Connection) -> T, onError: (Exception) -> Unit = { toast(it.message) }, done: (T) -> Unit) {
         val api = connection ?: return
         worker.execute {
             try {
@@ -758,7 +504,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun show(next: Page, remember: Boolean = false) {
+    internal fun show(next: Page, remember: Boolean = false) {
         if (remember && page != next) history.addLast(page)
         page = next
         messageAdapter = null
@@ -775,7 +521,7 @@ class NativeActivity : Activity() {
             Page.Login -> login()
             Page.Call -> callPage()
             is Page.InstancePick -> instancePickPage(next.network)
-            Page.Settings -> settings()
+            Page.Settings -> settingsPage()
             is Page.Directory -> directory(next)
             is Page.Server -> server(next)
             is Page.Members -> membersPage(next)
@@ -786,13 +532,13 @@ class NativeActivity : Activity() {
     @Deprecated("Handled by Android’s gesture callback on current versions")
     override fun onBackPressed() = goBack()
 
-    private fun goBack() {
+    internal fun goBack() {
         if (history.isNotEmpty()) { show(history.removeLast()); return }
         if (identity != null && page != Page.Directory(L10n.t(R.string.belka_str_040))) show(Page.Directory(L10n.t(R.string.belka_str_040)))
         else moveTaskToBack(true)
     }
 
-    private fun directory(active: Page.Directory) {
+    internal fun directory(active: Page.Directory) {
         val content = vertical()
         header(content, "Belka", subtitle = identity?.username.orEmpty()).addView(networkChip())
         val tools = vertical().apply { setPadding(dp(16), dp(12), dp(16), dp(6)) }
@@ -884,7 +630,7 @@ class NativeActivity : Activity() {
         frame(content, menu, list)
     }
 
-    private fun server(active: Page.Server) {
+    internal fun server(active: Page.Server) {
         val content = vertical()
         header(content, active.name, true, L10n.t(R.string.belka_str_102))
         val tools = vertical().apply { setPadding(dp(16), dp(10), dp(16), 0) }
@@ -958,7 +704,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun membersPage(active: Page.Members) {
+    internal fun membersPage(active: Page.Members) {
         val content = vertical()
         header(content, active.name, true, L10n.t(R.string.belka_str_118))
         val list = list(content, L10n.t(R.string.belka_str_119))
@@ -978,7 +724,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun createInvite(server: Page.Server) {
+    internal fun createInvite(server: Page.Server) {
         request({ it.post("/servers/${server.id}/invite", obj("max_uses" to 0, "expires_hours" to 0)) as JSONObject }) { invite ->
             val code = invite.optString("code")
             AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_fmt_008, server.name))
@@ -987,7 +733,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun createChannelPrompt(server: Page.Server, done: () -> Unit) {
+    internal fun createChannelPrompt(server: Page.Server, done: () -> Unit) {
         val field = input(L10n.t(R.string.belka_str_122))
         val body = vertical().apply { setPadding(dp(18), dp(8), dp(18), dp(8)); addView(field) }
         val dialog = AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_str_123)).setView(body)
@@ -1006,7 +752,7 @@ class NativeActivity : Activity() {
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { create("voice") }
     }
 
-    private fun rolesDialog(server: Page.Server, roles: List<JSONObject>, perms: JSONObject, myRank: Int) {
+    internal fun rolesDialog(server: Page.Server, roles: List<JSONObject>, perms: JSONObject, myRank: Int) {
         val canEdit = perms.optBoolean("manage_roles") && myRank > 0
         val items = roles.map { role ->
             buildString {
@@ -1032,7 +778,7 @@ class NativeActivity : Activity() {
         builder.show()
     }
 
-    private fun editRoleDialog(server: Page.Server, role: JSONObject?, done: () -> Unit) {
+    internal fun editRoleDialog(server: Page.Server, role: JSONObject?, done: () -> Unit) {
         val content = vertical().apply { setPadding(dp(18), dp(8), dp(18), dp(8)) }
         content.addView(sectionLabel(L10n.t(R.string.belka_str_132)))
         val name = input(L10n.t(R.string.belka_str_133)).apply { setText(role?.optString("name") ?: ""); setSingleLine() }
@@ -1102,13 +848,13 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun startDm(name: String) {
+    internal fun startDm(name: String) {
         request({ it.post("/dm", obj("username" to name)) as JSONObject }) { room ->
             show(Page.Chat(VoicePlace(room.getLong("id"), room.optString("name", name), "dm")), true)
         }
     }
 
-    private fun joinByCode(text: String) {
+    internal fun joinByCode(text: String) {
         val code = text.trim().substringAfter("invite=", text.trim()).substringBefore('&').substringAfterLast('/')
         if (code.isBlank()) { toast(L10n.t(R.string.belka_str_145)); return }
         request({ it.post("/invites/${URLEncoder.encode(code, "UTF-8")}/join") as JSONObject }) { server ->
@@ -1117,7 +863,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun publicServersDialog() {
+    internal fun publicServersDialog() {
         request({ (it.get("/public-servers") as JSONArray).objects() }) { servers ->
             if (servers.isEmpty()) { toast(L10n.t(R.string.belka_str_101)); return@request }
             AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_str_147))
@@ -1140,29 +886,29 @@ class NativeActivity : Activity() {
 
     // У ника никаких значков нет: награды видны только плашками внутри
     // всплывающего профиля. Здесь остаётся просто имя.
-    private fun userLabel(user: JSONObject): String = user.optString("username")
+    internal fun userLabel(user: JSONObject): String = user.optString("username")
 
-    private fun parseColor(value: String?): Int? =
+    internal fun parseColor(value: String?): Int? =
         value?.takeIf { it.matches(Regex("#[0-9a-fA-F]{6}")) }?.let { runCatching { Color.parseColor(it) }.getOrNull() }
 
-    private fun roleColorOf(user: JSONObject): Int =
+    internal fun roleColorOf(user: JSONObject): Int =
         parseColor(user.optString("role_color")) ?: parseColor(user.optJSONObject("role")?.optString("color")) ?: BelkaStyle.ink
 
-    private fun badgePill(icon: String, label: String): View = text("$icon $label", 11, accent, bold = true).apply {
+    internal fun badgePill(icon: String, label: String): View = text("$icon $label", 11, accent, bold = true).apply {
         letterSpacing = .06f
         background = shape(BelkaStyle.mix(BelkaStyle.surface, accent, .18f), 12, accent)
         setPadding(dp(9), dp(6), dp(9), dp(6))
         layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6); bottomMargin = dp(6) }
     }
 
-    private fun profileField(container: LinearLayout, title: String, value: String, valueColor: Int = BelkaStyle.ink) {
+    internal fun profileField(container: LinearLayout, title: String, value: String, valueColor: Int = BelkaStyle.ink) {
         container.addView(sectionLabel(title).apply { setPadding(0, dp(10), 0, dp(4)) })
         container.addView(text(value, 14, valueColor))
     }
 
     // Всплывающий профиль пользователя: ник без значков, награды —
     // отдельными плашками, поля оформлены как заголовки разделов.
-    private fun openProfile(userId: Long, serverId: Long? = null, online: Boolean? = null, relation: String? = null) {
+    internal fun openProfile(userId: Long, serverId: Long? = null, online: Boolean? = null, relation: String? = null) {
         val me = identity ?: return
         request({ api ->
             val profile = api.get("/users/$userId/profile${serverId?.let { "?server=$it" } ?: ""}") as JSONObject
@@ -1188,7 +934,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun showProfile(profile: JSONObject, ctx: JSONObject?, serverId: Long?, online: Boolean?, relation: String?) {
+    internal fun showProfile(profile: JSONObject, ctx: JSONObject?, serverId: Long?, online: Boolean?, relation: String?) {
         val me = identity ?: return
         val userId = profile.optLong("id")
         val username = profile.optString("username")
@@ -1298,7 +1044,8 @@ class NativeActivity : Activity() {
                 val canTouch = myRank == 1000 || targetRank < myRank
                 if (perms.optBoolean("manage_roles") && !owner && canTouch) {
                     fullWidth(content, button(L10n.t(R.string.belka_str_176)) {
-                        val roles = (0 until ctx.optJSONArray("roles").length()).map { ctx.optJSONArray("roles").getJSONObject(it) }
+                        val rolesArray = ctx.optJSONArray("roles") ?: JSONArray()
+                        val roles = (0 until rolesArray.length()).map { rolesArray.getJSONObject(it) }
                         val names = (listOf(L10n.t(R.string.belka_str_177)) + roles.map { it.optString("name") }).toTypedArray()
                         AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_fmt_045, username)).setItems(names) { _, index ->
                             val roleId: Long? = if (index == 0) null else roles[index - 1].optLong("id")
@@ -1365,13 +1112,13 @@ class NativeActivity : Activity() {
         dialog.window?.setBackgroundDrawable(InsetDrawable(shape(BelkaStyle.raised, 18, BelkaStyle.outline), dp(12)))
     }
 
-    private fun confirmDialog(title: String, message: String, action: () -> Unit) {
+    internal fun confirmDialog(title: String, message: String, action: () -> Unit) {
         val dialog = AlertDialog.Builder(this).setTitle(title).setMessage(message)
             .setPositiveButton(L10n.t(R.string.belka_str_179), null).setNegativeButton(L10n.t(R.string.belka_str_051), null).show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { dialog.dismiss(); action() }
     }
 
-    private fun friendRequests() {
+    internal fun friendRequests() {
         request({ (it.get("/friends/requests") as JSONArray).objects() }) { invites ->
             if (invites.isEmpty()) { toast(L10n.t(R.string.belka_str_198)); return@request }
             AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_str_199)).setItems(invites.map { it.optString("username") }.toTypedArray()) { _, index ->
@@ -1386,7 +1133,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun chat(active: Page.Chat) {
+    internal fun chat(active: Page.Chat) {
         val content = vertical()
         val top = header(content, active.place.name, true, L10n.t(R.string.belka_str_202))
         if (active.place.kind == "group") top.addView(iconButton(BelkaIcon.ADD, L10n.t(R.string.belka_str_203)) {
@@ -1478,9 +1225,9 @@ class NativeActivity : Activity() {
         reloadChat()
     }
 
-    private fun fmtVoiceDur(sec: Int): String = "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
+    internal fun fmtVoiceDur(sec: Int): String = "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
 
-    private fun parseVoiceMarker(body: String): Pair<Long, Int>? {
+    internal fun parseVoiceMarker(body: String): Pair<Long, Int>? {
         val raw = body.trim()
         if (!raw.startsWith("{\"belka-voice\"")) return null
         return runCatching {
@@ -1490,7 +1237,7 @@ class NativeActivity : Activity() {
         }.getOrNull()
     }
 
-    private fun startVoiceRecord() {
+    internal fun startVoiceRecord() {
         if (voiceRecorder != null) return
         val place = (page as? Page.Chat)?.place ?: return
         if (place.kind != "dm") {
@@ -1538,7 +1285,7 @@ class NativeActivity : Activity() {
         mainHandler.post(runnable)
     }
 
-    private fun finishVoiceRecord(sendIt: Boolean) {
+    internal fun finishVoiceRecord(sendIt: Boolean) {
         val recorder = voiceRecorder ?: return
         voiceRecorder = null
         voiceTimerRunnable?.let { mainHandler.removeCallbacks(it) }
@@ -1582,7 +1329,7 @@ class NativeActivity : Activity() {
     }
 
     /** Останавливает и отпускает текущий голосовой плеер; безопасно вызывать повторно. */
-    private fun stopVoicePlayer() {
+    internal fun stopVoicePlayer() {
         val player = voicePlayer
         voicePlayer = null
         voicePlayingId = -1
@@ -1593,7 +1340,7 @@ class NativeActivity : Activity() {
     }
 
     /** Долгое нажатие по сообщению: подтверждение и удаление с сервера у всех. */
-    private fun confirmDeleteMessage(item: ChatMessage): Boolean {
+    internal fun confirmDeleteMessage(item: ChatMessage): Boolean {
         if (item.id <= 0 || !(item.own || isAdmin)) return false
         if (isFinishing || isDestroyed) return false
         val convId = (page as? Page.Chat)?.place?.id ?: return false
@@ -1614,19 +1361,19 @@ class NativeActivity : Activity() {
 
     // ── Обновления: сверка версии с сервером, скачивание и установка ──────
 
-    private fun currentVersionCode(): Long = runCatching {
+    internal fun currentVersionCode(): Long = runCatching {
         val info = packageManager.getPackageInfo(packageName, 0)
         if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode
         else @Suppress("DEPRECATION") info.versionCode.toLong()
     }.getOrDefault(0L)
 
-    private fun currentVersionName(): String = runCatching {
+    internal fun currentVersionName(): String = runCatching {
         packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
     }.getOrDefault("")
 
-    private fun updateAvailable(): Boolean = updateLatestCode > currentVersionCode()
+    internal fun updateAvailable(): Boolean = updateLatestCode > currentVersionCode()
 
-    private fun updateStatusText(): String {
+    internal fun updateStatusText(): String {
         val cur = "${currentVersionName()} (${currentVersionCode()})"
         return when {
             !updateChecked -> L10n.t(R.string.belka_fmt_053, cur)
@@ -1635,7 +1382,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun refreshUpdateViews() {
+    internal fun refreshUpdateViews() {
         updateStatusView?.text = updateStatusText()
         updateActionButton?.apply {
             val newer = updateAvailable()
@@ -1644,7 +1391,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun checkForUpdate(manual: Boolean) {
+    internal fun checkForUpdate(manual: Boolean) {
         if (connection == null) {
             if (manual) toast(L10n.t(R.string.belka_str_218))
             return
@@ -1673,7 +1420,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun showUpdateDialog() {
+    internal fun showUpdateDialog() {
         if (isFinishing || isDestroyed || updatePromptShown) return
         updatePromptShown = true
         AlertDialog.Builder(this)
@@ -1686,7 +1433,7 @@ class NativeActivity : Activity() {
             .show()
     }
 
-    private fun startUpdateFlow() {
+    internal fun startUpdateFlow() {
         if (!updateAvailable()) {
             toast(L10n.t(R.string.belka_str_224))
             return
@@ -1707,7 +1454,7 @@ class NativeActivity : Activity() {
         startUpdateDownload()
     }
 
-    private fun startUpdateDownload() {
+    internal fun startUpdateDownload() {
         val api = connection ?: run { toast(L10n.t(R.string.belka_str_005)); return }
         if (updateDownloading) return
         updateDownloading = true
@@ -1772,7 +1519,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun installUpdateApk(file: File) {
+    internal fun installUpdateApk(file: File) {
         runCatching {
             val uri = Uri.parse("content://${UpdateApkProvider.AUTHORITY}/${UpdateApkProvider.FILE_NAME}")
             val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -1783,7 +1530,7 @@ class NativeActivity : Activity() {
         }.onFailure { toast(L10n.t(R.string.belka_fmt_023, it.message)) }
     }
 
-    private fun playVoiceMessage(id: Long, messageId: Long, buttonView: Button) {
+    internal fun playVoiceMessage(id: Long, messageId: Long, buttonView: Button) {
         val active = voicePlayer
         if (active != null && voicePlayingId == id) {
             // Пауза/продолжение: плеер мог не подготовиться (prepareAsync) или
@@ -1824,7 +1571,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun playVoiceBytes(id: Long, messageId: Long, bytes: ByteArray, buttonView: Button) {
+    internal fun playVoiceBytes(id: Long, messageId: Long, bytes: ByteArray, buttonView: Button) {
         stopVoicePlayer()
         val tmp = java.io.File(cacheDir, "voice-play-$id.bin")
         voiceTmpFile = tmp
@@ -1885,7 +1632,7 @@ class NativeActivity : Activity() {
     }
 
     /** Пока диалог грузится — точки в пустом списке оживают, как на сайте. */
-    private fun startChatDots(list: ListView) {
+    internal fun startChatDots(list: ListView) {
         stopChatDots()
         var step = 0
         val runnable = object : Runnable {
@@ -1901,12 +1648,12 @@ class NativeActivity : Activity() {
         mainHandler.postDelayed(runnable, 450)
     }
 
-    private fun stopChatDots() {
+    internal fun stopChatDots() {
         chatDotsRunnable?.let { mainHandler.removeCallbacks(it) }
         chatDotsRunnable = null
     }
 
-    private fun reloadChat() {
+    internal fun reloadChat() {
         val active = page as? Page.Chat ?: return
         val person = identity ?: return
         val adapter = messageAdapter ?: return
@@ -1945,7 +1692,7 @@ class NativeActivity : Activity() {
      * декодируем там же, а на UI кладём только новейший кадр ключа (см. offerFrame).
      * Всё остальное в event() трогает вьюхи/сервисы и обязано идти с главного потока.
      */
-    private fun handleVideoFrame(userId: Long, kind: Int, bytes: ByteArray) {
+    internal fun handleVideoFrame(userId: Long, kind: Int, bytes: ByteArray) {
         if (userId == 0L || (kind != 1 && kind != 2)) return
         // Плейтов не видно вне страницы звонка: декодировать JPEG впустую
         // (батарея/CPU) не нужно — при входе в звонок кадры придут заново.
@@ -1961,7 +1708,7 @@ class NativeActivity : Activity() {
     }
 
     /** Кладёт кадр в pending и ставит один UI-runnable на ключ: устаревшие кадры схлопываются. */
-    private fun offerFrame(key: Long, userId: Long, kind: Int, bitmap: android.graphics.Bitmap) {
+    internal fun offerFrame(key: Long, userId: Long, kind: Int, bitmap: android.graphics.Bitmap) {
         val replaced = pendingFrames.put(key, bitmap)
         // Заменённый pending ещё не показывался — его битмап можно сразу отпустить.
         if (replaced != null && replaced !== bitmap) runCatching { replaced.recycle() }
@@ -1974,7 +1721,7 @@ class NativeActivity : Activity() {
     }
 
     /** Только UI-поток: latestFrames/videoViews/перестройка плейтов при повороте кадра. */
-    private fun showFrame(key: Long, userId: Long, kind: Int, bitmap: android.graphics.Bitmap) {
+    internal fun showFrame(key: Long, userId: Long, kind: Int, bitmap: android.graphics.Bitmap) {
         if (isDestroyed) { runCatching { bitmap.recycle() }; return }
         val previous = latestFrames[key]
         val isFirst = previous == null
@@ -2003,7 +1750,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun event(type: String, data: JSONObject) {
+    internal fun event(type: String, data: JSONObject) {
         val client = calls ?: return
         if (client.place != null) {
             pushCallService(projection = screenCapturer != null)
@@ -2087,7 +1834,7 @@ class NativeActivity : Activity() {
     }
 
     /** Наша мелодия звонка, а не системный рингтон телефона. */
-    private fun startRing() {
+    internal fun startRing() {
         if (!prefs.getBoolean("ringSound", true)) return
         stopRing()
         ringtone = runCatching {
@@ -2099,13 +1846,13 @@ class NativeActivity : Activity() {
         }.getOrNull()
     }
 
-    private fun stopRing() {
+    internal fun stopRing() {
         runCatching { ringtone?.stop() }
         runCatching { ringtone?.release() }
         ringtone = null
     }
 
-    private fun playNotif() {
+    internal fun playNotif() {
         if (!prefs.getBoolean("notifSound", true)) return
         if (ringtone != null) return
         runCatching { notifPlayer?.release() }
@@ -2117,7 +1864,7 @@ class NativeActivity : Activity() {
         }.getOrNull()
     }
 
-    private fun callPrompt(client: Calls) {
+    internal fun callPrompt(client: Calls) {
         // Диалог на умирающей активити бросает BadTokenException при show().
         if (isFinishing || isDestroyed) return
         val place = client.pending ?: return
@@ -2135,7 +1882,7 @@ class NativeActivity : Activity() {
             }.setOnCancelListener { client.decline() }.show()
     }
 
-    private fun callPage() {
+    internal fun callPage() {
         val client = calls ?: return
         val destination = client.place
         if (destination == null) { goBack(); return }
@@ -2176,10 +1923,10 @@ class NativeActivity : Activity() {
      * в 1–2 с на слабом устройстве не должна показывать чёрный провал —
      * последний кадр остаётся на экране, пока источник реально жив.
      */
-    private fun frameStaleLimit(key: Long): Long = if (key % 10L == 2L) 5000 else 2500
+    internal fun frameStaleLimit(key: Long): Long = if (key % 10L == 2L) 5000 else 2500
 
     /** Раз в секунду: источник без кадров дольше порога убираем из интерфейса. */
-    private fun startCallTicker() {
+    internal fun startCallTicker() {
         callTicker?.let { mainHandler.removeCallbacks(it) }
         val tick = object : Runnable {
             override fun run() {
@@ -2195,7 +1942,7 @@ class NativeActivity : Activity() {
         mainHandler.postDelayed(tick, 1000)
     }
 
-    private fun refreshCallControls() {
+    internal fun refreshCallControls() {
         val client = calls
         val place = client?.place
         returnButton?.apply {
@@ -2342,257 +2089,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun langDisplayName(): String {
-        val saved = L10n.savedLang(this)
-        return if (saved.isEmpty()) L10n.t(R.string.belka_str_lang_system) else L10n.displayName(saved)
-    }
-
-    private fun pickLanguage() {
-        val codes = listOf("", "en", "ru", "zh", "hi")
-        val labels = codes.map {
-            if (it.isEmpty()) L10n.t(R.string.belka_str_lang_system) else L10n.displayName(it)
-        }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle(L10n.t(R.string.belka_str_lang_name))
-            .setSingleChoiceItems(labels, codes.indexOf(L10n.savedLang(this))) { dialog, which ->
-                L10n.saveLang(this, codes[which])
-                dialog.dismiss()
-                recreate()
-            }
-            .setNegativeButton(L10n.t(R.string.belka_str_051), null)
-            .show()
-    }
-
-    private fun settings() {
-        val content = vertical()
-        header(content, L10n.t(R.string.belka_str_259), true, "Belka").addView(networkChip())
-        val groups = vertical().apply { setPadding(dp(16), dp(12), dp(16), dp(10)) }
-        val scroll = ScrollView(this).apply { addView(groups); clipToPadding = false }
-        content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        val account = settingsCard(groups, L10n.t(R.string.belka_str_260))
-        val profile = horizontal()
-        profile.addView(avatar(identity?.username.orEmpty(), "", BelkaIcon.FRIENDS, 40))
-        profile.addView(text(identity?.username.orEmpty(), 17, bold = true).apply {
-            setPadding(dp(10), 0, 0, 0)
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        account.addView(profile)
-        fullWidth(account, button(L10n.t(R.string.belka_str_261), icon = BelkaIcon.FRIENDS) {
-            identity?.let { openProfile(it.id) }
-        })
-        fullWidth(account, button(if (totpEnabled) L10n.t(R.string.belka_str_262) else L10n.t(R.string.belka_str_263),
-            icon = BelkaIcon.LOCK, action = ::configureTotp))
-
-        val appearance = settingsCard(groups, L10n.t(R.string.belka_str_264))
-        appearance.addView(text(L10n.t(R.string.belka_str_265), 15))
-        val swatches = listOf(L10n.t(R.string.belka_str_266) to Color.WHITE, L10n.t(R.string.belka_str_267) to 0xffc7d2fe.toInt(),
-            L10n.t(R.string.belka_str_268) to 0xff7dd3fc.toInt(), L10n.t(R.string.belka_str_269) to 0xff86efac.toInt(),
-            L10n.t(R.string.belka_str_270) to 0xfffcd34d.toInt(), L10n.t(R.string.belka_str_271) to 0xffffb4a2.toInt(),
-            L10n.t(R.string.belka_str_272) to 0xfff9a8d4.toInt(), L10n.t(R.string.belka_str_273) to 0xffc4b5fd.toInt())
-        for (pair in swatches.chunked(4)) {
-            val colors = horizontal()
-            for ((label, color) in pair) {
-                val holder = FrameLayout(this).apply {
-                    contentDescription = L10n.t(R.string.belka_fmt_058, label)
-                    isSelected = accent == color
-                    isFocusable = true
-                    setOnClickListener {
-                        val y = scroll.scrollY
-                        accent = color
-                        prefs.edit().putInt("accent", accent).apply()
-                        settings()
-                        settingsScroll?.let { updated -> updated.post { updated.scrollTo(0, y) } }
-                    }
-                }
-                val swatch = text(if (accent == color) "✓" else "", 17, onColor(color), bold = true).apply {
-                    gravity = Gravity.CENTER
-                    background = shape(color, 12, if (accent == color) BelkaStyle.ink else BelkaStyle.outline)
-                }
-                holder.addView(swatch, FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER))
-                colors.addView(holder, LinearLayout.LayoutParams(0, dp(52), 1f))
-            }
-            appearance.addView(colors)
-        }
-        fullWidth(appearance, button(L10n.t(R.string.belka_str_lang_current, langDisplayName()), icon = BelkaIcon.SETTINGS) {
-            pickLanguage()
-        })
-
-        if (isAdmin) {
-            val limitsCard = settingsCard(groups, L10n.t(R.string.belka_adm_title))
-            var limitsState: JSONObject? = null
-            val limitButtons = mutableListOf<Pair<Button, String>>()
-            fun limitRow(labelId: Int, field: String) {
-                var rowButtonHolder: Button? = null
-                val rowButton = button(L10n.t(labelId) + ": " + (limitsState?.optLong(field, -1)?.takeIf { it >= 0 }?.toString() ?: "…")) {
-                    val input = EditText(this).apply {
-                        setText((limitsState?.optLong(field, 0) ?: 0).toString())
-                        inputType = InputType.TYPE_CLASS_NUMBER
-                    }
-                    AlertDialog.Builder(this).setTitle(L10n.t(labelId)).setView(input)
-                        .setPositiveButton(L10n.t(R.string.belka_adm_save)) { _, _ ->
-                            val value = input.text.toString().toLongOrNull() ?: return@setPositiveButton
-                            val body = limitsState ?: JSONObject()
-                            body.put(field, value)
-                            limitsState = body
-                            request({ it.post("/admin/settings", body); Unit }) {
-                                toast(L10n.t(R.string.belka_adm_saved))
-                                rowButtonHolder?.text = L10n.t(labelId) + ": " + value
-                            }
-                        }
-                        .setNegativeButton(L10n.t(R.string.belka_str_051), null).show()
-                }
-                rowButtonHolder = rowButton
-                limitButtons.add(rowButton to field)
-                fullWidth(limitsCard, rowButton)
-            }
-            limitRow(R.string.belka_adm_msg, "message_limit")
-            limitRow(R.string.belka_adm_hist, "history_limit")
-            limitRow(R.string.belka_adm_textch, "text_channels_limit")
-            limitRow(R.string.belka_adm_voicech, "voice_channels_limit")
-            limitRow(R.string.belka_adm_voiceroom, "voice_room_limit")
-            limitRow(R.string.belka_adm_group, "group_limit")
-            val weeklyRow = horizontal()
-            val weeklyBox = CheckBox(this)
-            weeklyRow.addView(weeklyBox)
-            weeklyRow.addView(text(L10n.t(R.string.belka_adm_weekly), 14), LinearLayout.LayoutParams(0, -2, 1f))
-            limitsCard.addView(weeklyRow)
-            fullWidth(limitsCard, button(L10n.t(R.string.belka_adm_clean)) {
-                confirmDialog(L10n.t(R.string.belka_adm_clean), L10n.t(R.string.belka_adm_clean_q)) {
-                    request({ it.post("/admin/cleanup-now", JSONObject()); Unit }) {
-                        toast(L10n.t(R.string.belka_adm_wiped))
-                    }
-                }
-            })
-            request({ (it.get("/admin/settings") as JSONObject) }) { loaded ->
-                limitsState = loaded
-                for ((rowButton, field) in limitButtons) {
-                    val labelId = when (field) {
-                        "message_limit" -> R.string.belka_adm_msg
-                        "history_limit" -> R.string.belka_adm_hist
-                        "text_channels_limit" -> R.string.belka_adm_textch
-                        "voice_channels_limit" -> R.string.belka_adm_voicech
-                        "voice_room_limit" -> R.string.belka_adm_voiceroom
-                        else -> R.string.belka_adm_group
-                    }
-                    rowButton.text = L10n.t(labelId) + ": " + loaded.optLong(field, -1)
-                }
-                weeklyBox.isChecked = loaded.optBoolean("weekly_clean", true)
-                weeklyBox.setOnCheckedChangeListener { _, checked ->
-                    val body = limitsState ?: JSONObject()
-                    body.put("weekly_clean", checked)
-                    limitsState = body
-                    request({ it.post("/admin/settings", body); Unit }) {
-                        toast(L10n.t(R.string.belka_adm_saved))
-                    }
-                }
-            }
-        }
-        val connectionCard = settingsCard(groups, L10n.t(R.string.belka_str_032))
-        connectionCard.addView(text(L10n.t(R.string.belka_fmt_027, network.label) + chosenInstanceName.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty(), 17, bold = true))
-        connectionCard.addView(text(
-            if (network == Network.YGG)
-                L10n.t(R.string.belka_str_274)
-            else
-                L10n.t(R.string.belka_str_275),
-            13, BelkaStyle.muted,
-        ))
-        fullWidth(connectionCard, button(L10n.t(R.string.belka_fmt_028, otherNetwork().label), action = ::switchNetwork))
-        connectionCard.addView(text(
-            L10n.t(R.string.belka_str_276),
-            11, BelkaStyle.muted,
-        ))
-        val hintRow = horizontal().apply { setPadding(0, dp(8), 0, 0) }
-        val hintToggle = CheckBox(this).apply {
-            isChecked = prefs.getBoolean("clearnetHintOff", false)
-            contentDescription = L10n.t(R.string.belka_str_277)
-            setOnCheckedChangeListener { _, checked ->
-                prefs.edit().putBoolean("clearnetHintOff", checked).apply()
-                if (checked) dismissClearnetDrop()
-                toast(if (checked) L10n.t(R.string.belka_str_278) else L10n.t(R.string.belka_str_279))
-            }
-        }
-        hintRow.addView(hintToggle)
-        hintRow.addView(text(L10n.t(R.string.belka_str_280), 14), LinearLayout.LayoutParams(0, -2, 1f))
-        connectionCard.addView(hintRow)
-        // Фоновая работа: на части устройств (EMUI и т.п.) система усыпляет
-        // даже foreground-службу — звонок и Ygg-нода умирают в фоне.
-        val powerManager = getSystemService(android.os.PowerManager::class.java)
-        val ignoringBattery = runCatching { powerManager?.isIgnoringBatteryOptimizations(packageName) == true }.getOrDefault(false)
-        connectionCard.addView(text(
-            if (ignoringBattery)
-                L10n.t(R.string.belka_str_281)
-            else
-                L10n.t(R.string.belka_str_282),
-            11, BelkaStyle.muted,
-        ))
-        if (!ignoringBattery) {
-            fullWidth(connectionCard, button(L10n.t(R.string.belka_str_283)) {
-                runCatching {
-                    startActivity(
-                        Intent(
-                            android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                            Uri.parse("package:$packageName"),
-                        )
-                    )
-                }.onFailure {
-                    runCatching { startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-                }
-            })
-        }
-
-        val soundsCard = settingsCard(groups, L10n.t(R.string.belka_str_284))
-        soundsCard.addView(soundToggleRow(L10n.t(R.string.belka_str_285), prefs.getBoolean("ringSound", true)) { checked ->
-            prefs.edit().putBoolean("ringSound", checked).apply()
-            if (!checked) stopRing()
-        })
-        soundsCard.addView(soundToggleRow(L10n.t(R.string.belka_str_286), prefs.getBoolean("notifSound", true)) { checked ->
-            prefs.edit().putBoolean("notifSound", checked).apply()
-            if (!checked) notifPlayer?.stop()
-        })
-
-        val updates = settingsCard(groups, L10n.t(R.string.belka_str_287))
-        val updateStatus = text(updateStatusText(), 14, BelkaStyle.muted)
-        updateStatusView = updateStatus
-        updates.addView(updateStatus)
-        val updateAction = button(L10n.t(R.string.belka_str_217)) { startUpdateFlow() }
-        updateActionButton = updateAction
-        fullWidth(updates, updateAction)
-        fullWidth(updates, button(L10n.t(R.string.belka_str_288)) { checkForUpdate(true) })
-        updates.addView(text(
-            L10n.t(R.string.belka_str_289),
-            11, BelkaStyle.muted,
-        ))
-        refreshUpdateViews()
-
-        val support = settingsCard(groups, L10n.t(R.string.belka_str_290))
-        fullWidth(support, button(L10n.t(R.string.belka_str_291), icon = BelkaIcon.CHAT, action = ::patchNotes))
-        fullWidth(support, button(L10n.t(R.string.belka_str_292), action = ::donations))
-        if (isAdmin) fullWidth(support, button(L10n.t(R.string.belka_str_293), action = ::reviewRequests))
-        fullWidth(groups, button(L10n.t(R.string.belka_str_294)) {
-            calls?.hangup()
-            request({ api ->
-                SavedSession(this, api.network, api.baseUrl).clear()
-                try { api.post("/logout") } finally { api.clearCookies() }
-            }, onError = { connect(network) }) { connect(network) }
-        }.apply { setTextColor(BelkaStyle.danger) })
-        val menu = navigation(L10n.t(R.string.belka_str_259))
-        content.addView(menu)
-        settingsScroll = scroll
-        frame(content, menu, scroll)
-    }
-
-    private fun soundToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit): View {
-        val row = horizontal().apply { setPadding(0, dp(4), 0, dp(4)) }
-        val toggle = CheckBox(this).apply {
-            isChecked = checked
-            contentDescription = label
-            setOnCheckedChangeListener { _, value -> onChange(value) }
-        }
-        row.addView(toggle)
-        row.addView(text(label, 14), LinearLayout.LayoutParams(0, -2, 1f))
-        return row
-    }
-
-    private fun patchNotes() {
+    internal fun patchNotes() {
         request({ (it.get("/patch-notes") as JSONArray).objects() }, onError = { toast(it.message) }) { notes ->
             if (notes.isEmpty() && !isAdmin) { toast(L10n.t(R.string.belka_str_295)); return@request }
             val content = vertical().apply { setPadding(dp(18), dp(6), dp(18), dp(10)) }
@@ -2622,7 +2119,7 @@ class NativeActivity : Activity() {
     }
 
     /** Создание записи патчноута (на вебе эта форма была, в приложении не хватало). */
-    private fun createPatchNote() {
+    internal fun createPatchNote() {
         val version = input(L10n.t(R.string.belka_str_299), InputType.TYPE_CLASS_TEXT)
         val title = input(L10n.t(R.string.belka_str_300), InputType.TYPE_CLASS_TEXT)
         val body = input(L10n.t(R.string.belka_str_301), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply {
@@ -2653,7 +2150,7 @@ class NativeActivity : Activity() {
             }.setNegativeButton(L10n.t(R.string.belka_str_051), null).show()
     }
 
-    private fun editPatchNote(id: Long, current: String) {
+    internal fun editPatchNote(id: Long, current: String) {
         val field = input(L10n.t(R.string.belka_str_301), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply {
             setText(current)
             setSelection(current.length)
@@ -2669,7 +2166,7 @@ class NativeActivity : Activity() {
             }.setNegativeButton(L10n.t(R.string.belka_str_051), null).show()
     }
 
-    private fun configureTotp() {
+    internal fun configureTotp() {
         val person = identity ?: return
         promptSecret(L10n.t(R.string.belka_str_310)) { password ->
             val secret = Identity.loginSecret(person.username, password)
@@ -2702,7 +2199,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun promptSecret(label: String, onSave: (String) -> Unit) {
+    internal fun promptSecret(label: String, onSave: (String) -> Unit) {
         val field = input(label, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         AlertDialog.Builder(this).setTitle(label).setView(dialogBody(field))
             .setPositiveButton(L10n.t(R.string.belka_str_314)) { _, _ ->
@@ -2710,7 +2207,7 @@ class NativeActivity : Activity() {
             }.setNegativeButton(L10n.t(R.string.belka_str_051), null).show()
     }
 
-    private fun saveSession() {
+    internal fun saveSession() {
         val person = identity ?: return
         val api = connection ?: return
         runCatching {
@@ -2719,7 +2216,7 @@ class NativeActivity : Activity() {
         }.onFailure { toast(it.message) }
     }
 
-    private fun participantMenu(member: JSONObject) {
+    internal fun participantMenu(member: JSONObject) {
         val client = calls ?: return
         if (client.place == null) return
         val user = member.getLong("user_id")
@@ -2750,11 +2247,11 @@ class NativeActivity : Activity() {
             .setPositiveButton(L10n.t(R.string.belka_str_180), null).show()
     }
 
-    private fun donations() {
+    internal fun donations() {
         request({ it.get("/donation") as JSONObject }, done = ::donationWindow)
     }
 
-    private fun donationWindow(data: JSONObject) {
+    internal fun donationWindow(data: JSONObject) {
         val links = data.optJSONObject("links") ?: JSONObject()
         val general = data.optString("url")
         val content = vertical().apply {
@@ -2839,7 +2336,7 @@ class NativeActivity : Activity() {
         content.requestFocus()
     }
 
-    private fun editDonation(data: JSONObject, parent: AlertDialog) {
+    internal fun editDonation(data: JSONObject, parent: AlertDialog) {
         val content = vertical().apply { setPadding(dp(16), dp(8), dp(16), dp(8)) }
         content.addView(text(L10n.t(R.string.belka_str_343), 14, BelkaStyle.muted))
         val links = data.optJSONObject("links") ?: JSONObject()
@@ -2873,7 +2370,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun reviewRequests() {
+    internal fun reviewRequests() {
         request({ (it.get("/badge/requests") as JSONArray).objects().filter { row ->
             row.optString("status") == "pending"
         } }) { rows ->
@@ -2894,16 +2391,16 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun reviewRequest(id: Long, approve: Boolean) {
+    internal fun reviewRequest(id: Long, approve: Boolean) {
         request({ it.post("/badge/requests/$id/review", obj("approve" to approve)) }) {
             toast(if (approve) L10n.t(R.string.belka_str_350) else L10n.t(R.string.belka_str_351))
             reviewRequests()
         }
     }
 
-    private fun otherNetwork() = if (network == Network.CLEAR) Network.YGG else Network.CLEAR
+    internal fun otherNetwork() = if (network == Network.CLEAR) Network.YGG else Network.CLEAR
 
-    private fun switchNetworkTo(target: Network) {
+    internal fun switchNetworkTo(target: Network) {
         if (target == network) { toast(L10n.t(R.string.belka_fmt_029, target.label)); return }
         if (calls?.place != null || calls?.pending != null) {
             toast(L10n.t(R.string.belka_str_352))
@@ -2923,14 +2420,14 @@ class NativeActivity : Activity() {
             .setNegativeButton(L10n.t(R.string.belka_fmt_033, network.label), null).show()
     }
 
-    private fun switchNetwork() = switchNetworkTo(otherNetwork())
+    internal fun switchNetwork() = switchNetworkTo(otherNetwork())
 
-    private fun hasMic() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-    private fun askMic() = requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 10)
-    private fun hasCamera() = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-    private fun askCamera() = requestPermissions(arrayOf(Manifest.permission.CAMERA), 12)
+    internal fun hasMic() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    internal fun askMic() = requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 10)
+    internal fun hasCamera() = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    internal fun askCamera() = requestPermissions(arrayOf(Manifest.permission.CAMERA), 12)
 
-    private fun stopCamera() {
+    internal fun stopCamera() {
         calls?.setCameraOn(false)
         val capturer = cameraCapturer
         cameraCapturer = null
@@ -2946,7 +2443,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun pushCallService(projection: Boolean) {
+    internal fun pushCallService(projection: Boolean) {
         val place = calls?.place ?: return
         val intent = Intent(this, CallService::class.java).putExtra("name", place.name)
             .putExtra("microphone", hasMic()).putExtra("projection", projection)
@@ -2957,7 +2454,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun stopScreen() {
+    internal fun stopScreen() {
         calls?.setScreenOn(false)
         val capturer = screenCapturer
         screenCapturer = null
@@ -2965,7 +2462,7 @@ class NativeActivity : Activity() {
         if (calls?.place != null) pushCallService(projection = false)
     }
 
-    private fun startCamera() {
+    internal fun startCamera() {
         if (calls?.place == null) return
         stopCamera()
         val holder = arrayOfNulls<CameraCapturer>(1)
@@ -2996,7 +2493,7 @@ class NativeActivity : Activity() {
         refreshCallControls()
     }
 
-    private fun flipCamera() {
+    internal fun flipCamera() {
         cameraFront = !cameraFront
         prefs.edit().putBoolean("cameraFront", cameraFront).apply()
         if (cameraCapturer != null) {
@@ -3008,7 +2505,7 @@ class NativeActivity : Activity() {
         toast(if (cameraFront) L10n.t(R.string.belka_str_356) else L10n.t(R.string.belka_str_357))
     }
 
-    private fun toggleCamera() {
+    internal fun toggleCamera() {
         if (cameraCapturer != null) {
             stopCamera()
             refreshCallControls()
@@ -3019,7 +2516,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun toggleScreen() {
+    internal fun toggleScreen() {
         if (screenCapturer != null) {
             stopScreen()
             refreshCallControls()
@@ -3029,7 +2526,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun sharePickedFile(uri: Uri) {
+    internal fun sharePickedFile(uri: Uri) {
         val active = page as? Page.Chat ?: return
         val person = identity ?: return
         var displayName = L10n.t(R.string.belka_str_358)
@@ -3125,21 +2622,21 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
-    private fun vertical() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    private fun horizontal() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+    internal fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
+    internal fun vertical() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    internal fun horizontal() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
 
-    private fun shape(fill: Int, radius: Int, border: Int = 0) = GradientDrawable().apply {
+    internal fun shape(fill: Int, radius: Int, border: Int = 0) = GradientDrawable().apply {
         setColor(fill)
         cornerRadius = dp(radius).toFloat()
         if (border != 0) setStroke(dp(1), border)
     }
 
-    private fun touch(fill: Int, radius: Int, border: Int = 0) = RippleDrawable(
+    internal fun touch(fill: Int, radius: Int, border: Int = 0) = RippleDrawable(
         ColorStateList.valueOf(0x30ffffff), shape(fill, radius, border), shape(Color.WHITE, radius),
     )
 
-    private fun text(value: String, size: Int = 16, ink: Int = BelkaStyle.ink, bold: Boolean = false) =
+    internal fun text(value: String, size: Int = 16, ink: Int = BelkaStyle.ink, bold: Boolean = false) =
         TextView(this).apply {
             text = value
             textSize = size.toFloat()
@@ -3147,12 +2644,12 @@ class NativeActivity : Activity() {
             if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
 
-    private fun TextView.limitLine() {
+    internal fun TextView.limitLine() {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
 
-    private fun input(label: String, type: Int = InputType.TYPE_CLASS_TEXT) = EditText(this).apply {
+    internal fun input(label: String, type: Int = InputType.TYPE_CLASS_TEXT) = EditText(this).apply {
         hint = label
         inputType = type
         textSize = 15f
@@ -3167,7 +2664,7 @@ class NativeActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
     }
 
-    private fun button(label: String, primary: Boolean = false, icon: BelkaIcon? = null, action: () -> Unit) =
+    internal fun button(label: String, primary: Boolean = false, icon: BelkaIcon? = null, action: () -> Unit) =
         Button(this).apply {
             text = label
             textSize = 14f
@@ -3191,9 +2688,9 @@ class NativeActivity : Activity() {
             setOnClickListener { action() }
         }
 
-    private fun onColor(color: Int) = if (Color.luminance(color) < .179f) Color.WHITE else Color.BLACK
+    internal fun onColor(color: Int) = if (Color.luminance(color) < .179f) Color.WHITE else Color.BLACK
 
-    private fun iconButton(icon: BelkaIcon, label: String, primary: Boolean = false, action: () -> Unit) =
+    internal fun iconButton(icon: BelkaIcon, label: String, primary: Boolean = false, action: () -> Unit) =
         button("", primary, action = action).apply {
             contentDescription = label
             tooltipText = label
@@ -3204,36 +2701,36 @@ class NativeActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
         }
 
-    private fun fullWidth(container: LinearLayout, view: View) {
+    internal fun fullWidth(container: LinearLayout, view: View) {
         container.addView(view, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
     }
 
-    private fun card() = vertical().apply {
+    internal fun card() = vertical().apply {
         background = shape(BelkaStyle.surface, 18, BelkaStyle.outline)
         setPadding(dp(16), dp(14), dp(16), dp(14))
     }
 
-    private fun sectionLabel(label: String) = text(label, 12, BelkaStyle.muted, bold = true).apply {
+    internal fun sectionLabel(label: String) = text(label, 12, BelkaStyle.muted, bold = true).apply {
         letterSpacing = .055f
         setPadding(0, 0, 0, dp(8))
     }
 
-    private fun settingsCard(container: LinearLayout, title: String) = card().apply {
+    internal fun settingsCard(container: LinearLayout, title: String) = card().apply {
         addView(sectionLabel(title))
         container.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
     }
 
-    private fun dock() = horizontal().apply {
+    internal fun dock() = horizontal().apply {
         background = shape(BelkaStyle.surface, 0)
         setPadding(dp(12), dp(8), dp(12), dp(8))
     }
 
-    private fun divider() = View(this).apply {
+    internal fun divider() = View(this).apply {
         layoutParams = LinearLayout.LayoutParams(-1, dp(1))
         setBackgroundColor(BelkaStyle.outline)
     }
 
-    private fun navigation(selected: String) = vertical().apply {
+    internal fun navigation(selected: String) = vertical().apply {
         addView(divider())
         val row = dock().apply { setPadding(dp(6), dp(4), dp(6), dp(4)) }
         val tabs = listOf(L10n.t(R.string.belka_str_040) to BelkaIcon.CHAT, L10n.t(R.string.belka_str_082) to BelkaIcon.FRIENDS,
@@ -3260,7 +2757,7 @@ class NativeActivity : Activity() {
         addView(row)
     }
 
-    private fun avatar(name: String, emoji: String, icon: BelkaIcon, size: Int, initial: Boolean = false): View {
+    internal fun avatar(name: String, emoji: String, icon: BelkaIcon, size: Int, initial: Boolean = false): View {
         val mark = emoji.trim().ifEmpty {
             if (initial) name.trim().takeIf(String::isNotEmpty)?.let {
                 String(Character.toChars(it.codePointAt(0))).uppercase()
@@ -3278,12 +2775,12 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun networkChip() = text(network.label, 12, BelkaStyle.ink, bold = true).apply {
+    internal fun networkChip() = text(network.label, 12, BelkaStyle.ink, bold = true).apply {
         background = shape(BelkaStyle.raised, 12, BelkaStyle.outline)
         setPadding(dp(9), dp(5), dp(9), dp(5))
     }
 
-    private fun header(content: LinearLayout, title: String, back: Boolean = false, subtitle: String = ""): LinearLayout {
+    internal fun header(content: LinearLayout, title: String, back: Boolean = false, subtitle: String = ""): LinearLayout {
         val row = horizontal().apply {
             setBackgroundColor(BelkaStyle.surface)
             setPadding(dp(12), dp(8), dp(12), dp(8))
@@ -3301,7 +2798,7 @@ class NativeActivity : Activity() {
         return row
     }
 
-    private fun brand(container: LinearLayout, title: String, detail: String) {
+    internal fun brand(container: LinearLayout, title: String, detail: String) {
         // Как на сайте: логотип по центру сверху, под ним заголовок и подпись.
         val column = vertical().apply { gravity = Gravity.CENTER_HORIZONTAL }
         column.addView(text(title, if (title == "Belka") 30 else 21, bold = true).apply {
@@ -3316,7 +2813,7 @@ class NativeActivity : Activity() {
         container.addView(column, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
     }
 
-    private fun authScreen(panel: View) = ScrollView(this).apply {
+    internal fun authScreen(panel: View) = ScrollView(this).apply {
         isFillViewport = true
         clipToPadding = false
         val stage = object : FrameLayout(this@NativeActivity) {
@@ -3333,7 +2830,7 @@ class NativeActivity : Activity() {
         addView(stage)
     }
 
-    private fun center(title: String, detail: String = "", vararg actions: Pair<String, () -> Unit>) {
+    internal fun center(title: String, detail: String = "", vararg actions: Pair<String, () -> Unit>) {
         val content = card()
         brand(content, title, detail)
         actions.forEachIndexed { index, (label, action) ->
@@ -3342,8 +2839,7 @@ class NativeActivity : Activity() {
         frame(authScreen(content))
     }
 
-    private fun frame(content: View, footer: View? = null, returnSpace: View? = null) {
-        dismissClearnetDrop()
+    internal fun frame(content: View, footer: View? = null, returnSpace: View? = null) {
         val frame = FrameLayout(this).apply { setBackgroundColor(BelkaStyle.background) }
         rootFrame = frame
         if (Build.VERSION.SDK_INT >= 30) frame.setOnApplyWindowInsetsListener { view, insets ->
@@ -3376,7 +2872,7 @@ class NativeActivity : Activity() {
         refreshCallControls()
     }
 
-    private fun list(content: LinearLayout, placeholder: String): ListView {
+    internal fun list(content: LinearLayout, placeholder: String): ListView {
         val box = FrameLayout(this)
         val empty = text(placeholder, 15, BelkaStyle.muted).apply {
             gravity = Gravity.CENTER
@@ -3397,7 +2893,7 @@ class NativeActivity : Activity() {
         return list
     }
 
-    private fun rows(view: ListView, labels: List<DirectoryRow>, empty: String, onTap: (Int) -> Unit) {
+    internal fun rows(view: ListView, labels: List<DirectoryRow>, empty: String, onTap: (Int) -> Unit) {
         (view.emptyView as TextView).text = empty
         view.adapter = object : ArrayAdapter<DirectoryRow>(this, android.R.layout.simple_list_item_1, labels) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
@@ -3406,7 +2902,7 @@ class NativeActivity : Activity() {
         view.onItemClickListener = AdapterView.OnItemClickListener { _, _, index, _ -> onTap(index) }
     }
 
-    private inner class DirectoryTile : FrameLayout(this@NativeActivity) {
+    internal inner class DirectoryTile : FrameLayout(this@NativeActivity) {
         private val row = horizontal().apply {
             background = shape(BelkaStyle.surface, 14, BelkaStyle.outline)
             setPadding(dp(10), dp(10), dp(11), dp(10))
@@ -3438,7 +2934,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private inner class MessageBubble : FrameLayout(this@NativeActivity) {
+    internal inner class MessageBubble : FrameLayout(this@NativeActivity) {
         private val meta = text("", 12, BelkaStyle.muted).apply { limitLine() }
         private val message = text("", 15).apply {
             setPadding(dp(12), dp(8), dp(12), dp(8))
@@ -3562,7 +3058,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun participantTile(
+    internal fun participantTile(
         name: String, emoji: String, state: String, muted: Boolean,
         ink: Int = BelkaStyle.ink, userId: Long = 0, speaking: Boolean = false,
     ) = horizontal().apply {
@@ -3589,7 +3085,7 @@ class NativeActivity : Activity() {
      * вертикальная камера с телефона — узкий по центру), тап разворачивает
      * в фокус, повторный тап сворачивает обратно.
      */
-    private fun plateView(userId: Long, name: String, kind: Int, speaking: Boolean = false): View {
+    internal fun plateView(userId: Long, name: String, kind: Int, speaking: Boolean = false): View {
         val key = userId * 10 + kind
         val frame = latestFrames[key]
         val focused = expandedUserId == userId && expandedKind == kind
@@ -3649,7 +3145,7 @@ class NativeActivity : Activity() {
         return plate
     }
 
-    private fun callControl(button: Button, icon: BelkaIcon, description: String, danger: Boolean, crossed: Boolean = false, active: Boolean = false) {
+    internal fun callControl(button: Button, icon: BelkaIcon, description: String, danger: Boolean, crossed: Boolean = false, active: Boolean = false) {
         // Кнопки звонка — иконки без текста, как тулбар на сайте.
         val ink = when {
             active -> onColor(accent)
@@ -3676,18 +3172,18 @@ class NativeActivity : Activity() {
         }
     }
 
-    private fun dialogBody(field: EditText) = vertical().apply {
+    internal fun dialogBody(field: EditText) = vertical().apply {
         setPadding(dp(18), dp(8), dp(18), 0)
         addView(field)
     }
 
-    private fun prompt(label: String, onSave: (String) -> Unit) {
+    internal fun prompt(label: String, onSave: (String) -> Unit) {
         val field = input(label)
         AlertDialog.Builder(this).setTitle(label).setView(dialogBody(field))
             .setPositiveButton(L10n.t(R.string.belka_str_180)) { _, _ -> field.text.toString().trim().takeIf(String::isNotEmpty)?.let(onSave) }
             .setNegativeButton(L10n.t(R.string.belka_str_051), null).show()
     }
-    private fun toast(value: String?) {
+    internal fun toast(value: String?) {
         if (!value.isNullOrBlank()) Toast.makeText(this, value.take(300), Toast.LENGTH_LONG).show()
     }
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {

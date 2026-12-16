@@ -42,8 +42,8 @@
     <string name="belka_str_040">Chats</string>
     <string name="belka_str_041">No connection to Yggdrasil</string>
     <string name="belka_str_042">My server</string>
-    <string name="belka_str_043">Belka (main)</string>
-    <string name="belka_str_044">Belka on the router</string>
+    <string name="belka_str_043">Clearnet instance</string>
+    <string name="belka_str_044">Yggdrasil instance</string>
     <string name="belka_str_045">· connected now</string>
     <string name="belka_str_046">Add your server</string>
     <string name="belka_str_047">Server URL (https://…)</string>
@@ -452,4 +452,8 @@
     <string name="belka_adm_clean_q">Wipe all messages in all chats and channels?</string>
     <string name="belka_adm_saved">Limits saved</string>
     <string name="belka_adm_wiped">Messages wiped</string>
+    <string name="belka_str_logout_hint">Logging out reconnects you to the network and lets you pick the instance you want to be on.</string>
+    <string name="belka_str_pick_instance">Switch instance</string>
+    <string name="belka_str_back_instances">Go back to instances</string>
+    <string name="belka_adm_autoup">Server auto-update from GitHub</string>
 </resources>

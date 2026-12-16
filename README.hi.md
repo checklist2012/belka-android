@@ -352,14 +352,15 @@ SHA-256 जाँच के साथ `/updates/android/belka.apk` डाउन�
 
 नए सर्वर के लिए तीन जगह हैं, सबसे व्यापक से सबसे संकुचित क्रम में:
 
-1. **GitHub पर साझा सूची (हर क्लाइंट देखता है)।** इस रिपॉज़िटरी की रूट में `instances.json`
-   फ़ाइल खोलें → पेंसिल (Edit) बटन → सही सरणी में एक पंक्ति जोड़ें:
-   - Clearnet/VPS: `{"name": "मेरा VPS", "url": "https://chat.example.org"}` को `clearnet` में;
-   - राउटर/Ygg: `{"name": "मेरा राउटर", "url": "https://[200:xxxx::1]:8443"}` को `ygg` में।
-   नाम वही है जो उपयोगकर्ता देखता है; url में अंत में स्लैश न हो; IPv6 वर्ग कोष्ठकों में।
-   Commit changes करें। आगे स्वतः: सर्वर-चयन स्क्रीन खुलने पर Android फ़ाइल खींचेगा,
-   और Belka सर्वर स्टार्टअप पर और रोज़ GitHub से सूची सिंक करके अपने
-   `/instances.json` से देते हैं।
+1. **GitHub पर प्रकार-अनुसार सूचियाँ (हर क्लाइंट देखता है)।** हर प्रकार की अपनी फ़ाइल अपने
+   रिपॉज़िटरी की रूट में है: Clearnet इंस्टेंस — `belka-clearnet/instances.json` (`clearnet` सरणी),
+   Ygg इंस्टेंस — `belka-yggdrasil/instances.json` (`ygg` सरणी)। ज़रूरी फ़ाइल खोलकर पेंसिल (Edit)
+   से एक पंक्ति जोड़ें: `{"name": "Clearnet instance", "url": "https://chat.example.org"}` या
+   `{"name": "Yggdrasil instance", "url": "https://[200:xxxx::1]:8443"}`।
+   नाम उपयोगकर्ता को दिखने वाला लेबल है; url में अंत में स्लैश न हो; IPv6 वर्ग कोष्ठकों में।
+   Commit changes करें। आगे स्वतः: उस प्रकार के सर्वर स्टार्टअप पर और रोज़ सूची खींचकर अपने
+   `/instances.json` से देते हैं, और Android चयन स्क्रीन खुलने पर दोनों फ़ाइलें तथा इस
+   रिपॉज़िटरी की `instances.json` खींचता है।
 2. **सर्वर पर स्वयं फ़ाइल।** डेटा निर्देशिका में `instances.json` है
    (VPS: `/var/lib/belka-clearnet/instances.json`; राउटर: `/etc/belka/data/instances.json`) —
    सर्वर पहले स्टार्ट पर स्वयं बनाता है, अंदर फ़ॉर्मेट की व्याख्या के साथ।
@@ -404,5 +405,5 @@ SHA-256 जाँच के साथ `/updates/android/belka.apk` डाउन�
 
 ## लाइसेंस
 
-प्रकाशन के समय यहाँ अपनी पसंद की LICENSE फ़ाइल जोड़ें।
+MIT — रिपॉज़िटरी रूट में `LICENSE` फ़ाइल देखें।
 तृतीय-पक्ष घटकों के लाइसेंस: `android/THIRD-PARTY-NOTICES.md`, `android/licenses/`।

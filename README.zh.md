@@ -333,13 +333,13 @@ SDK/NDK，密钥取自以上机密。
 
 一共有三个地方添加服务器，影响范围从大到小：
 
-1. **GitHub 上的共享列表（所有客户端可见）。** 打开本仓库根目录的 `instances.json`
-   文件 → 点编辑 → 在对应数组里加一行：
-   - Clearnet/VPS：`{"name": "我的 VPS", "url": "https://chat.example.org"}` 加入 `clearnet`；
-   - 路由器/Ygg：`{"name": "我的路由器", "url": "https://[200:xxxx::1]:8443"}` 加入 `ygg`。
-   名称是用户看到的名字；url 不要尾随斜杠；IPv6 写在方括号里。提交后自动同步：
-   Android 打开服务器选择页时会拉取，Belka 服务器每天也会从 GitHub 同步并经
-   `/instances.json` 提供。
+1. **GitHub 上按类型分的列表（所有客户端可见）。** 每类服务器在自己仓库的根目录有文件：
+   Clearnet 实例——`belka-clearnet/instances.json`（`clearnet` 数组）；Ygg 实例——
+   `belka-yggdrasil/instances.json`（`ygg` 数组）。打开对应文件点编辑，加一行：
+   `{"name": "Clearnet instance", "url": "https://chat.example.org"}` 或
+   `{"name": "Yggdrasil instance", "url": "https://[200:xxxx::1]:8443"}`。
+   名称是用户看到的标签；url 无尾随斜杠；IPv6 写在方括号里。提交后自动同步：
+   本类服务器启动时和每天拉取并经 `/instances.json` 提供，Android 打开选择页时拉取两文件及本仓库文件。
 2. **服务器自身的文件。** 数据目录里有 `instances.json`
    （VPS：`/var/lib/belka-clearnet/instances.json`；路由器：`/etc/belka/data/instances.json`）——
    服务器首次启动时自己创建，格式说明写在文件里。你加的地址会与 GitHub 列表合并后
@@ -381,5 +381,5 @@ SDK/NDK，密钥取自以上机密。
 
 ## 许可证
 
-发布仓库时请在此添加您选择的 LICENSE 文件。
+MIT——见仓库根目录的 `LICENSE` 文件。
 第三方组件许可证：`android/THIRD-PARTY-NOTICES.md`、`android/licenses/`。
