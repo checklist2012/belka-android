@@ -439,4 +439,17 @@
     <string name="belka_fmt_902">%1$s · %2$s · %3$s members</string>
     <string name="belka_fmt_903">%1$s GB</string>
     <string name="belka_fmt_904">%1$s MB</string>
+    <string name="belka_adm_title">Limits &amp; cleanup</string>
+    <string name="belka_adm_msg">Message character limit</string>
+    <string name="belka_adm_hist">Messages per chat before wipe (0 = off)</string>
+    <string name="belka_adm_textch">Text channels per server</string>
+    <string name="belka_adm_voicech">Voice channels per server</string>
+    <string name="belka_adm_voiceroom">People in a voice channel</string>
+    <string name="belka_adm_group">People in a group call</string>
+    <string name="belka_adm_weekly">Weekly auto-cleanup</string>
+    <string name="belka_adm_save">Save</string>
+    <string name="belka_adm_clean">Wipe all messages now</string>
+    <string name="belka_adm_clean_q">Wipe all messages in all chats and channels?</string>
+    <string name="belka_adm_saved">Limits saved</string>
+    <string name="belka_adm_wiped">Messages wiped</string>
 </resources>

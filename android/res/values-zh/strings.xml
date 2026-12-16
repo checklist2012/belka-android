@@ -439,4 +439,17 @@
     <string name="belka_fmt_902">%1$s · %2$s · %3$s 名成员</string>
     <string name="belka_fmt_903">%1$s GB</string>
     <string name="belka_fmt_904">%1$s MB</string>
+    <string name="belka_adm_title">限额与清理</string>
+    <string name="belka_adm_msg">单条消息字符上限</string>
+    <string name="belka_adm_hist">聊天消息数上限，达到后清空（0 = 关闭）</string>
+    <string name="belka_adm_textch">每服务器文字频道数</string>
+    <string name="belka_adm_voicech">每服务器语音频道数</string>
+    <string name="belka_adm_voiceroom">语音频道人数上限</string>
+    <string name="belka_adm_group">群组通话人数上限</string>
+    <string name="belka_adm_weekly">每周自动清理</string>
+    <string name="belka_adm_save">保存</string>
+    <string name="belka_adm_clean">立即清空所有消息</string>
+    <string name="belka_adm_clean_q">清除所有聊天和频道中的全部消息？</string>
+    <string name="belka_adm_saved">限额已保存</string>
+    <string name="belka_adm_wiped">消息已清除</string>
 </resources>

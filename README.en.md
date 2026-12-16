@@ -30,6 +30,7 @@ client is a native app without WebView that handles both the regular internet
 
 ## Features
 - **UI in four languages** — Russian, English, Chinese and Hindi; the language follows your system locale or can be picked in settings.
+- **Admin limits & cleanup** — a Belka administrator tunes instance limits (message length, messages per chat before wipe, channels, voice, groups), toggles weekly auto-cleanup and can wipe all messages now; same in Android.
 
 - **A full native Kotlin client, no WebView**: correspondence (E2E), friends,
   servers with channels and roles, groups, profiles with badges, 2FA.
@@ -358,6 +359,30 @@ install via the system installer (`UpdateProvider`, content://).
 - The Go part (`android/yggsocks/proxy.go`, ~200 lines of glue over
   yggdrasil-go and yggstack) is built by gomobile into an `.aar`;
   only `arm64-v8a` and `armeabi-v7a` go into the APK (x86_64 is cut out).
+
+## How to add your instance (a server to the selection list)
+
+There are three places for new servers, from widest reach to narrowest:
+
+1. **The shared list on GitHub (every client sees it).** Open the `instances.json`
+   file at the root of this repository on GitHub → the pencil (Edit) button →
+   add one line to the right array:
+   - Clearnet/VPS: `{"name": "My VPS", "url": "https://chat.example.org"}` into `clearnet`;
+   - router/Ygg: `{"name": "My router", "url": "https://[200:xxxx::1]:8443"}` into `ygg`.
+   The name is what users see; the url has no trailing slash; IPv6 goes in square brackets.
+   Commit changes. The rest is automatic: Android pulls the file when the server
+   selection screen opens, and Belka servers sync the list from GitHub at startup
+   and daily, serving it from their own `/instances.json`.
+2. **A file on the server itself.** `instances.json` sits in the server's data
+   directory (VPS: `/var/lib/belka-clearnet/instances.json`; router:
+   `/etc/belka/data/instances.json`) — the server creates it itself on first start,
+   with the format explained inside. Addresses you add there are merged by the
+   server with the GitHub list and served to clients; no restart needed —
+   the file is re-read on every request.
+3. **My phone only.** The "Add your server" button on the selection screen —
+   the address is stored locally on the device and sent nowhere.
+
+Accounts are not linked between instances: on a new server you register separately.
 
 ## Repository map (for AI agents)
 

@@ -439,4 +439,17 @@
     <string name="belka_fmt_902">%1$s · %2$s · %3$s уч.</string>
     <string name="belka_fmt_903">%1$s ГБ</string>
     <string name="belka_fmt_904">%1$s МБ</string>
+    <string name="belka_adm_title">Лимиты и очистка</string>
+    <string name="belka_adm_msg">Лимит символов сообщения</string>
+    <string name="belka_adm_hist">Сообщений в чате до очистки (0 = выкл.)</string>
+    <string name="belka_adm_textch">Текстовых каналов на сервере</string>
+    <string name="belka_adm_voicech">Голосовых каналов на сервере</string>
+    <string name="belka_adm_voiceroom">Людей в голосовом канале</string>
+    <string name="belka_adm_group">Людей в групповом звонке</string>
+    <string name="belka_adm_weekly">Авто-очистка каждую неделю</string>
+    <string name="belka_adm_save">Сохранить</string>
+    <string name="belka_adm_clean">Очистить все сообщения сейчас</string>
+    <string name="belka_adm_clean_q">Очистить все сообщения во всех чатах и каналах?</string>
+    <string name="belka_adm_saved">Лимиты сохранены</string>
+    <string name="belka_adm_wiped">Сообщения очищены</string>
 </resources>

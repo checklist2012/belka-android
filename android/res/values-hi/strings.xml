@@ -439,4 +439,17 @@
     <string name="belka_fmt_902">%1$s · %2$s · %3$s सदस्य</string>
     <string name="belka_fmt_903">%1$s GB</string>
     <string name="belka_fmt_904">%1$s MB</string>
+    <string name="belka_adm_title">सीमाएँ और सफ़ाई</string>
+    <string name="belka_adm_msg">संदेश वर्ण सीमा</string>
+    <string name="belka_adm_hist">चैट में संदेश सीमा, उसके बाद साफ़ (0 = बंद)</string>
+    <string name="belka_adm_textch">प्रति सर्वर टेक्स्ट चैनल</string>
+    <string name="belka_adm_voicech">प्रति सर्वर वॉइस चैनल</string>
+    <string name="belka_adm_voiceroom">वॉइस चैनल में लोग</string>
+    <string name="belka_adm_group">समूह कॉल में लोग</string>
+    <string name="belka_adm_weekly">साप्ताहिक स्वतः-सफ़ाई</string>
+    <string name="belka_adm_save">सहेजें</string>
+    <string name="belka_adm_clean">अभी सभी संदेश मिटाएँ</string>
+    <string name="belka_adm_clean_q">सभी चैट और चैनलों के सभी संदेश मिटाएँ?</string>
+    <string name="belka_adm_saved">सीमाएँ सहेजी गईं</string>
+    <string name="belka_adm_wiped">संदेश मिटाए गए</string>
 </resources>

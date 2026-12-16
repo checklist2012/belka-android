@@ -2415,6 +2415,77 @@ class NativeActivity : Activity() {
         fullWidth(appearance, button(L10n.t(R.string.belka_str_lang_current, langDisplayName()), icon = BelkaIcon.SETTINGS) {
             pickLanguage()
         })
+
+        if (isAdmin) {
+            val limitsCard = settingsCard(groups, L10n.t(R.string.belka_adm_title))
+            var limitsState: JSONObject? = null
+            val limitButtons = mutableListOf<Pair<Button, String>>()
+            fun limitRow(labelId: Int, field: String) {
+                var rowButtonHolder: Button? = null
+                val rowButton = button(L10n.t(labelId) + ": " + (limitsState?.optLong(field, -1)?.takeIf { it >= 0 }?.toString() ?: "…")) {
+                    val input = EditText(this).apply {
+                        setText((limitsState?.optLong(field, 0) ?: 0).toString())
+                        inputType = InputType.TYPE_CLASS_NUMBER
+                    }
+                    AlertDialog.Builder(this).setTitle(L10n.t(labelId)).setView(input)
+                        .setPositiveButton(L10n.t(R.string.belka_adm_save)) { _, _ ->
+                            val value = input.text.toString().toLongOrNull() ?: return@setPositiveButton
+                            val body = limitsState ?: JSONObject()
+                            body.put(field, value)
+                            limitsState = body
+                            request({ it.post("/admin/settings", body); Unit }) {
+                                toast(L10n.t(R.string.belka_adm_saved))
+                                rowButtonHolder?.text = L10n.t(labelId) + ": " + value
+                            }
+                        }
+                        .setNegativeButton(L10n.t(R.string.belka_str_051), null).show()
+                }
+                rowButtonHolder = rowButton
+                limitButtons.add(rowButton to field)
+                fullWidth(limitsCard, rowButton)
+            }
+            limitRow(R.string.belka_adm_msg, "message_limit")
+            limitRow(R.string.belka_adm_hist, "history_limit")
+            limitRow(R.string.belka_adm_textch, "text_channels_limit")
+            limitRow(R.string.belka_adm_voicech, "voice_channels_limit")
+            limitRow(R.string.belka_adm_voiceroom, "voice_room_limit")
+            limitRow(R.string.belka_adm_group, "group_limit")
+            val weeklyRow = horizontal()
+            val weeklyBox = CheckBox(this)
+            weeklyRow.addView(weeklyBox)
+            weeklyRow.addView(text(L10n.t(R.string.belka_adm_weekly), 14), LinearLayout.LayoutParams(0, -2, 1f))
+            limitsCard.addView(weeklyRow)
+            fullWidth(limitsCard, button(L10n.t(R.string.belka_adm_clean)) {
+                confirmDialog(L10n.t(R.string.belka_adm_clean), L10n.t(R.string.belka_adm_clean_q)) {
+                    request({ it.post("/admin/cleanup-now", JSONObject()); Unit }) {
+                        toast(L10n.t(R.string.belka_adm_wiped))
+                    }
+                }
+            })
+            request({ (it.get("/admin/settings") as JSONObject) }) { loaded ->
+                limitsState = loaded
+                for ((rowButton, field) in limitButtons) {
+                    val labelId = when (field) {
+                        "message_limit" -> R.string.belka_adm_msg
+                        "history_limit" -> R.string.belka_adm_hist
+                        "text_channels_limit" -> R.string.belka_adm_textch
+                        "voice_channels_limit" -> R.string.belka_adm_voicech
+                        "voice_room_limit" -> R.string.belka_adm_voiceroom
+                        else -> R.string.belka_adm_group
+                    }
+                    rowButton.text = L10n.t(labelId) + ": " + loaded.optLong(field, -1)
+                }
+                weeklyBox.isChecked = loaded.optBoolean("weekly_clean", true)
+                weeklyBox.setOnCheckedChangeListener { _, checked ->
+                    val body = limitsState ?: JSONObject()
+                    body.put("weekly_clean", checked)
+                    limitsState = body
+                    request({ it.post("/admin/settings", body); Unit }) {
+                        toast(L10n.t(R.string.belka_adm_saved))
+                    }
+                }
+            }
+        }
         val connectionCard = settingsCard(groups, L10n.t(R.string.belka_str_032))
         connectionCard.addView(text(L10n.t(R.string.belka_fmt_027, network.label) + chosenInstanceName.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty(), 17, bold = true))
         connectionCard.addView(text(

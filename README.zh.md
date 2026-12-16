@@ -29,6 +29,7 @@ Belka 是一款与 Discord 相当的即时通讯与语音聊天软件，但完�
 
 ## 功能
 - **四语言界面**——俄语、英语、中文、印地语；语言随系统区域自动选择，也可在设置中手动切换。
+- **管理员限额与清理**——Belka 管理员可设置实例限额（消息长度、聊天消息数上限、频道、语音、群组）、开关每周自动清理，并可立即清空所有消息；Android 中同样可用。
 
 - **完整的原生 Kotlin 客户端，无 WebView**：聊天（E2E）、好友、
   带频道和角色的服务器、群组、带徽章的个人资料、2FA。
@@ -327,6 +328,25 @@ SDK/NDK，密钥取自以上机密。
 - Go 部分（`android/yggsocks/proxy.go`，在其之上的约 200 行胶水代码
   yggdrasil-go 与 yggstack）由 gomobile 编成 `.aar`；
   APK 里只放 `arm64-v8a` 与 `armeabi-v7a`（x86_64 被裁掉）。
+
+## 如何添加自己的实例（加入服务器选择列表）
+
+一共有三个地方添加服务器，影响范围从大到小：
+
+1. **GitHub 上的共享列表（所有客户端可见）。** 打开本仓库根目录的 `instances.json`
+   文件 → 点编辑 → 在对应数组里加一行：
+   - Clearnet/VPS：`{"name": "我的 VPS", "url": "https://chat.example.org"}` 加入 `clearnet`；
+   - 路由器/Ygg：`{"name": "我的路由器", "url": "https://[200:xxxx::1]:8443"}` 加入 `ygg`。
+   名称是用户看到的名字；url 不要尾随斜杠；IPv6 写在方括号里。提交后自动同步：
+   Android 打开服务器选择页时会拉取，Belka 服务器每天也会从 GitHub 同步并经
+   `/instances.json` 提供。
+2. **服务器自身的文件。** 数据目录里有 `instances.json`
+   （VPS：`/var/lib/belka-clearnet/instances.json`；路由器：`/etc/belka/data/instances.json`）——
+   服务器首次启动时自己创建，格式说明写在文件里。你加的地址会与 GitHub 列表合并后
+   提供给客户端，无需重启（每次请求都重新读取）。
+3. **只有我的手机。** 服务器选择页的「添加自己的服务器」按钮——地址只存本机，不外传。
+
+不同实例的账户互不相通：在新服务器上需要单独注册。
 
 ## 仓库地图（供 AI 助手）
 
