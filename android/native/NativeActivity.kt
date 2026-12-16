@@ -170,7 +170,7 @@ class NativeActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        L10n.app = applicationContext
+        L10n.app = this
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         accent = prefs.getInt("accent", Color.WHITE)
@@ -236,16 +236,29 @@ class NativeActivity : Activity() {
         val attempt = ++serial
         center(L10n.t(R.string.belka_fmt_003, next.label))
         worker.execute {
-            previous?.close()
+            // Тот же транспорт (та же сеть, нода уже сошлась): не гасим
+            // предыдущее соединение, а переиспользуем транспорт под новый адрес.
+            val reusable = previous?.takeIf {
+                it.network == next && (next == Network.CLEAR || it.yggConverged)
+            }
+            if (reusable == null) previous?.close()
             var live: Connection? = null
             try {
                 var target = next
                 val urlForNext = instanceUrl ?: instanceFor(next).first
                 var usedUrl = urlForNext
                 var usedInstanceName = instanceName
-                live = Connection.start(this, target, urlForNext)
+                val reuseSameUrl = reusable != null && reusable.baseUrl == urlForNext
+                live = when {
+                    reusable == null -> Connection.start(this, target, urlForNext)
+                    reuseSameUrl -> reusable
+                    else -> reusable.retarget(urlForNext)
+                }
                 try {
-                    if (target == Network.YGG) awaitYgg(live) else require(live.probe()) { L10n.t(R.string.belka_str_027) }
+                    if (!reuseSameUrl) {
+                        if (target == Network.YGG) awaitYgg(live) else require(live.probe()) { L10n.t(R.string.belka_str_027) }
+                    }
+                    live.yggConverged = live.yggConverged || target == Network.YGG
                 } catch (error: Exception) {
                     if (target == Network.CLEAR) {
                         live.close()
@@ -253,8 +266,10 @@ class NativeActivity : Activity() {
                         usedUrl = instanceFor(Network.YGG).first
                         usedInstanceName = instanceFor(Network.YGG).second
                         runOnUiThread { if (serial == attempt) center(L10n.t(R.string.belka_str_028)) }
+                        if (previous !== null && previous !== live) previous.close()
                         live = Connection.start(this, target, usedUrl)
                         awaitYgg(live)
+                        live.yggConverged = true
                     } else {
                         // Выбранный Ygg-инстанс недоступен: один автоматический
                         // переход на запасной из кэша списка, дальше — экран выбора.
@@ -264,8 +279,10 @@ class NativeActivity : Activity() {
                         usedUrl = alt.second
                         usedInstanceName = alt.first
                         runOnUiThread { if (serial == attempt) center(L10n.t(R.string.belka_str_029), L10n.t(R.string.belka_str_030)) }
+                        if (previous !== null && previous !== live) previous.close()
                         live = Connection.start(this, target, usedUrl)
                         awaitYgg(live)
+                        live.yggConverged = true
                     }
                 }
                 val ready = live
@@ -595,7 +612,7 @@ class NativeActivity : Activity() {
                             DirectoryRow(it.optString("username"), L10n.t(R.string.belka_str_089), BelkaIcon.FRIENDS, it.optString("avatar_emoji"))
                         }, L10n.t(R.string.belka_str_090)) { openProfile(users[it].getLong("id"), null, null, "search") }
                     }
-                })
+                }.apply { layoutParams = LinearLayout.LayoutParams(-2, dp(48)) })
                 tools.addView(searchRow)
                 request({ (it.get("/friends") as JSONArray).objects() }) { friends ->
                     if (page == active) rows(list, friends.map {

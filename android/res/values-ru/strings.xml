@@ -456,4 +456,9 @@
     <string name="belka_str_pick_instance">Сменить инстанс</string>
     <string name="belka_str_back_instances">Назад к выбору инстанса</string>
     <string name="belka_adm_autoup">Автообновление сервера с GitHub</string>
+    <string name="belka_adm_webrtc">WebRTC для звонков (экспериментальное)</string>
+    <string name="belka_adm_webrtc_note">Клиенты без WebRTC автоматически останутся на websocket-релее. Android пока всегда использует websocket-релей.</string>
+    <string name="belka_adm_upd_title">Обновление Belka</string>
+    <string name="belka_fmt_upd_server">Доступна новая версия сервера Belka: %1$s</string>
+    <string name="belka_fmt_upd_apk">Доступна новая версия Android-приложения: %1$s</string>
 </resources>

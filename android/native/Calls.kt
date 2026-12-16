@@ -49,6 +49,10 @@ internal class Calls(
         private set
     var muted = false
         private set
+    // Выбор пользователя «я в муте» живёт между звонками и перезапусками
+    // процесса: самопроизвольных анмьютов на resume/permission быть не должно.
+    private val voicePrefs = context.getSharedPreferences("belka-voice", Context.MODE_PRIVATE)
+    private var userMuted: Boolean = voicePrefs.getBoolean("muted", false)
     var deafened = false
         private set
     // По умолчанию звонок начинается с обычного (громкого) динамика.
@@ -224,7 +228,7 @@ internal class Calls(
         outgoing = false
         place = destination
         microphoneAllowed = allowedMic
-        muted = !allowedMic
+        muted = !allowedMic || userMuted
         deafened = false
         if (starting) {
             priorAudioMode = manager.mode
@@ -244,10 +248,13 @@ internal class Calls(
     }
 
     fun permission(allowed: Boolean) {
+        val wasAllowed = microphoneAllowed
         microphoneAllowed = allowed
         if (place != null && allowed) {
-            muted = false
-            audio?.muted = false
+            // Разрешение пришло первый раз — возвращаем выбор пользователя,
+            // а не насильно анмьютим (раньше это и было самовольным анмьютом).
+            if (!wasAllowed) muted = userMuted
+            audio?.muted = muted
             audio?.microphone()
             place?.let { command("voice_controls", it.id, controls()) }
             update("call_changed", obj())
@@ -257,6 +264,8 @@ internal class Calls(
     fun toggleMic() {
         if (!microphoneAllowed) return
         muted = !muted
+        userMuted = muted
+        runCatching { voicePrefs.edit().putBoolean("muted", userMuted).apply() }
         audio?.muted = muted
         place?.let { command("voice_controls", it.id, controls()) }
         update("call_changed", obj())

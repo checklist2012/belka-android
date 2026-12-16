@@ -456,4 +456,9 @@
     <string name="belka_str_pick_instance">Switch instance</string>
     <string name="belka_str_back_instances">Go back to instances</string>
     <string name="belka_adm_autoup">Server auto-update from GitHub</string>
+    <string name="belka_adm_webrtc">WebRTC for calls (experimental)</string>
+    <string name="belka_adm_webrtc_note">Clients without WebRTC automatically stay on the websocket relay. Android always uses the websocket relay for now.</string>
+    <string name="belka_adm_upd_title">Belka update</string>
+    <string name="belka_fmt_upd_server">A new Belka server version is available: %1$s</string>
+    <string name="belka_fmt_upd_apk">A new Android app version is available: %1$s</string>
 </resources>

@@ -308,10 +308,6 @@ internal class ScreenCapturer(
     private var scratchRowBytes: ByteArray? = null
     private var lastSig: IntArray? = null
     private var lastSigSentAt = 0L
-    // Адаптация кодирования: если JPEG на полном размере не укладывается
-    // в бюджет кадра (~33 мс), временно кодируем вполсилы — fps держится,
-    // а нагрузка и трафик не растут.
-    private var encodeSlowStreak = 0
 
     /** Сигнатура кадра 16×9 средней яркости: статичную демку не шлём кадрами впустую. */
     private fun frameSignature(bmp: Bitmap): IntArray {
@@ -399,7 +395,7 @@ internal class ScreenCapturer(
                 if (!isCurrent) return@setOnImageAvailableListener
                 if (image.width != w || image.height != h) return@setOnImageAvailableListener
                 val now = android.os.SystemClock.elapsedRealtime()
-                if (!running || now - lastSent < 33) return@setOnImageAvailableListener
+                if (!running || now - lastSent < 100) return@setOnImageAvailableListener
                 lastSent = now
                 // Фолбэк повтора ориентации: на части устройств OrientationEventListener
                 // молчит (canDetectOrientation=false) или шлёт одно событие. Раз в 700 мс
@@ -446,17 +442,7 @@ internal class ScreenCapturer(
                 lastSig = sig
                 if (unchanged && sigNow - lastSigSentAt < 900) return@setOnImageAvailableListener
                 lastSigSentAt = sigNow
-                val encodeStarted = android.os.SystemClock.elapsedRealtime()
-                val jpeg = if (encodeSlowStreak >= 3) {
-                    val half = Bitmap.createScaledBitmap(bmp, maxOf(1, w / 2), maxOf(1, h / 2), true)
-                    val scaledJpeg = half.toJpeg()
-                    if (half !== bmp) half.recycle()
-                    scaledJpeg
-                } else {
-                    bmp.toJpeg()
-                }
-                val encodeMs = android.os.SystemClock.elapsedRealtime() - encodeStarted
-                if (encodeMs > 30) encodeSlowStreak++ else if (encodeSlowStreak > 0) encodeSlowStreak--
+                val jpeg = bmp.toJpeg()
                 if (jpeg != null) {
                     val stillCurrent = synchronized(lock) {
                         running && gen == generation && source === reader && myDisplayGen == displayGen

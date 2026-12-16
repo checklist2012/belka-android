@@ -31,6 +31,7 @@ client is a native app without WebView that handles both the regular internet
 ## Features
 - **UI in four languages** — Russian, English, Chinese and Hindi; the language follows your system locale or can be picked in settings.
 - **Admin limits & cleanup** — a Belka administrator tunes instance limits (message length, messages per chat before wipe, channels, voice, groups), toggles weekly auto-cleanup and can wipe all messages now; same in Android.
+- **WebRTC (experimental)** — an administrator can enable P2P media for everyone with one checkbox in settings; clients without WebRTC automatically stay on the websocket relay, and Android always uses the relay for now.
 
 - **A full native Kotlin client, no WebView**: correspondence (E2E), friends,
   servers with channels and roles, groups, profiles with badges, 2FA.
@@ -384,6 +385,8 @@ There are three places for new servers, from widest reach to narrowest:
    the address is stored locally on the device and sent nowhere.
 
 Accounts are not linked between instances: on a new server you register separately.
+
+The format is forgiving: you can just list links comma-separated in one string (`"https://a.example.org, https://b.example.org"`) — the apps fill in names by themselves.
 
 ## Repository map (for AI agents)
 

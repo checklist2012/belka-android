@@ -18,6 +18,8 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.os.Handler
+import android.os.Looper
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -32,6 +34,17 @@ import org.json.JSONObject
         return if (saved.isEmpty()) L10n.t(R.string.belka_str_lang_system) else L10n.displayName(saved)
     }
 
+    // Язык меняется на лету: resources текущей активити перекрашиваются
+    // под выбранную локаль и страница перерисовывается. Без recreate():
+    // тот пересоздавал активити целиком и заново поднимал транспорт.
+    fun NativeActivity.applyLanguageInPlace() {
+        val wrapped = L10n.wrap(this)
+        L10n.app = wrapped
+        @Suppress("DEPRECATION")
+        resources.updateConfiguration(wrapped.resources.configuration, wrapped.resources.displayMetrics)
+        show(page)
+    }
+
     fun NativeActivity.pickLanguage() {
         val codes = listOf("", "en", "ru", "zh", "hi")
         val labels = codes.map {
@@ -42,7 +55,7 @@ import org.json.JSONObject
             .setSingleChoiceItems(labels, codes.indexOf(L10n.savedLang(this))) { dialog, which ->
                 L10n.saveLang(this, codes[which])
                 dialog.dismiss()
-                recreate()
+                applyLanguageInPlace()
             }
             .setNegativeButton(L10n.t(R.string.belka_str_051), null)
             .show()
@@ -145,6 +158,12 @@ import org.json.JSONObject
             autoRow.addView(autoBox)
             autoRow.addView(text(L10n.t(R.string.belka_adm_autoup), 14), LinearLayout.LayoutParams(0, -2, 1f))
             limitsCard.addView(autoRow)
+            val webrtcRow = horizontal()
+            val webrtcBox = CheckBox(this)
+            webrtcRow.addView(webrtcBox)
+            webrtcRow.addView(text(L10n.t(R.string.belka_adm_webrtc), 14), LinearLayout.LayoutParams(0, -2, 1f))
+            limitsCard.addView(webrtcRow)
+            limitsCard.addView(text(L10n.t(R.string.belka_adm_webrtc_note), 11, BelkaStyle.muted))
             fullWidth(limitsCard, button(L10n.t(R.string.belka_adm_clean)) {
                 confirmDialog(L10n.t(R.string.belka_adm_clean), L10n.t(R.string.belka_adm_clean_q)) {
                     request({ it.post("/admin/cleanup-now", JSONObject()); Unit }) {
@@ -173,6 +192,37 @@ import org.json.JSONObject
                     limitsState = body
                     request({ it.post("/admin/settings", body); Unit }) {
                         toast(L10n.t(R.string.belka_adm_saved))
+                    }
+                }
+                webrtcBox.isChecked = loaded.optString("media_transport") == "webrtc"
+                webrtcBox.setOnCheckedChangeListener { _, checked ->
+                    val body = limitsState ?: JSONObject()
+                    body.put("media_transport", if (checked) "webrtc" else "websocket")
+                    limitsState = body
+                    request({ it.post("/admin/settings", body); Unit }) {
+                        toast(L10n.t(R.string.belka_adm_saved))
+                    }
+                }
+                // Напоминание только администраторам: вышла новая версия сервера
+                // или Android APK. Диалог сам закрывается через 10 секунд.
+                request({ (it.get("/admin/update-check") as JSONObject) }) { upd ->
+                    val updParts = mutableListOf<String>()
+                    if (upd.optBoolean("server_update")) {
+                        updParts.add(L10n.t(R.string.belka_fmt_upd_server, upd.optString("server_latest")))
+                    }
+                    if (upd.optBoolean("apk_update")) {
+                        val apkName = upd.optJSONObject("apk_latest")?.optString("versionName").orEmpty()
+                        updParts.add(L10n.t(R.string.belka_fmt_upd_apk, apkName))
+                    }
+                    if (updParts.isNotEmpty() && !isDestroyed) {
+                        val dialog = AlertDialog.Builder(this)
+                            .setTitle(L10n.t(R.string.belka_adm_upd_title))
+                            .setMessage(updParts.joinToString("\n"))
+                            .setPositiveButton(android.R.string.ok, null)
+                            .show()
+                        Handler(Looper.getMainLooper()).postDelayed({
+                            if (dialog.isShowing) dialog.dismiss()
+                        }, 10_000)
                     }
                 }
                 weeklyBox.setOnCheckedChangeListener { _, checked ->

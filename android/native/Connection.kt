@@ -61,6 +61,9 @@ internal class Connection private constructor(
 ) : Closeable {
     @Volatile var lastProbeError: String? = null
         private set
+    // Ygg-нода уже сошлась хотя бы раз: транспорт можно переиспользовать
+    // для другого инстанса той же сети, не пересоздавая ноду.
+    @Volatile var yggConverged = false
     fun get(path: String): Any = request(path, null)
     fun post(path: String, data: JSONObject = JSONObject()): Any = request(path, data)
     fun delete(path: String): Any = request(path, null, delete = true)
@@ -183,6 +186,23 @@ internal class Connection private constructor(
         client = buildClient(fresh, cookies)
         runCatching { old?.stop() }
         return true
+    }
+
+    /**
+     * Новый Connection на другой адрес ТОГО ЖЕ транспорта: та же Ygg-нода
+     * и cookie-jar, новый OkHttp-клиент. Старый клиент гасится без остановки
+     * ноды — смена инстанса внутри сети сеть не переподключает.
+     */
+    fun retarget(newBaseUrl: String): Connection {
+        val fresh = Connection(
+            network, node, buildClient(node, cookies), cookies,
+            yggFactory, yggLogPath, newBaseUrl,
+        )
+        fresh.yggConverged = yggConverged
+        fresh.lastProbeError = lastProbeError
+        client.dispatcher.cancelAll()
+        client.connectionPool.evictAll()
+        return fresh
     }
 
     fun cookiesForStorage(): JSONArray = JSONArray(cookies.loadForRequest(baseUrl.toHttpUrl()).map(Cookie::toString))

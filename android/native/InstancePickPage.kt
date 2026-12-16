@@ -13,15 +13,29 @@ import org.json.JSONObject
 
 internal data class InstanceEntry(val name: String, val url: String, val network: Network)
 
-/** Парсинг instances.json (обе сети) в плоский список с сетью у каждой записи. */
+/** Парсинг instances.json (обе сети) в плоский список с сетью у каждой записи.
+ * Формат свободный: объектами {"name","url"} или просто ссылками (строками,
+ * можно через запятую) — название тогда подставится по типу сети. */
 internal fun NativeActivity.parseInstances(json: JSONObject): List<InstanceEntry> {
     val out = mutableListOf<InstanceEntry>()
     for ((key, net) in listOf("clearnet" to Network.CLEAR, "ygg" to Network.YGG)) {
         val arr = json.optJSONArray(key) ?: continue
+        val kindName = L10n.t(if (net == Network.CLEAR) R.string.belka_str_043 else R.string.belka_str_044)
         for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            val u = o.optString("url").trim().trimEnd('/')
-            if (u.isNotBlank()) out.add(InstanceEntry(o.optString("name").ifBlank { u }, u, net))
+            val rows: List<Pair<String, String>> = when (val raw = arr.opt(i)) {
+                is String -> raw.split(',').map { kindName to it.trim() }
+                is JSONObject -> {
+                    val baseName = raw.optString("name").ifBlank { kindName }
+                    raw.optString("url").split(',').mapIndexed { idx, part ->
+                        (if (idx == 0) baseName else kindName) to part.trim()
+                    }
+                }
+                else -> emptyList()
+            }
+            for ((name, url) in rows) {
+                val u = url.trim().trimEnd('/')
+                if (u.startsWith("https://")) out.add(InstanceEntry(name, u, net))
+            }
         }
     }
     return out
