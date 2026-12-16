@@ -109,8 +109,8 @@ internal class Calls(
                 val conversations = (network.get("/conversations") as JSONArray).objects()
                 val title = conversations.firstOrNull { it.optLong("id") == id }?.optString("name")
                     .orEmpty().ifBlank {
-                        if (active.optBoolean("incoming")) active.optString("owner_name").ifBlank { "Звонок" }
-                        else if (isGroup) "Беседа" else "Звонок"
+                        if (active.optBoolean("incoming")) active.optString("owner_name").ifBlank { L10n.t(R.string.belka_str_003) }
+                        else if (isGroup) L10n.t(R.string.belka_str_004) else L10n.t(R.string.belka_str_003)
                     }
                 main.post {
                     if (!closed && socket === ws && connected && place == null && pending == null) {
@@ -213,7 +213,7 @@ internal class Calls(
     fun join(destination: VoicePlace, allowedMic: Boolean, existingCall: Boolean = false) {
         if (place?.id == destination.id) { update("call_changed", obj()); return }
         if (place != null) hangup()
-        if (!connected) { update("voice_error", obj("message" to "Нет соединения с сервером")); return }
+        if (!connected) { update("voice_error", obj("message" to L10n.t(R.string.belka_str_005))); return }
         if (existingCall) command("call_join", destination.id)
         enter(destination, allowedMic)
     }
@@ -375,7 +375,7 @@ internal class Calls(
             "call_incoming" -> {
                 if (place == null && pending == null) {
                     val group = data.optBoolean("group")
-                    pending = VoicePlace(id, if (group) data.optString("title", "Беседа") else data.optString("caller_name"),
+                    pending = VoicePlace(id, if (group) data.optString("title", L10n.t(R.string.belka_str_004)) else data.optString("caller_name"),
                         if (group) "group" else "dm")
                     outgoing = false
                 }
@@ -387,7 +387,7 @@ internal class Calls(
                 mediaReady = false
                 keys.clear()
                 roomVersion++
-                place = VoicePlace(id, data.optString("title", "Беседа"), "group")
+                place = VoicePlace(id, data.optString("title", L10n.t(R.string.belka_str_004)), "group")
                 command("voice_join", id, controls())
             }
             "call_accepted_elsewhere" -> {

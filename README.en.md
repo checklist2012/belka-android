@@ -29,6 +29,7 @@ client is a native app without WebView that handles both the regular internet
 (Clearnet) and the closed Yggdrasil network out of the box.
 
 ## Features
+- **UI in four languages** — Russian, English, Chinese and Hindi; the language follows your system locale or can be picked in settings.
 
 - **A full native Kotlin client, no WebView**: correspondence (E2E), friends,
   servers with channels and roles, groups, profiles with badges, 2FA.
@@ -58,6 +59,9 @@ client is a native app without WebView that handles both the regular internet
     <td width="25%"><img src="docs/screenshots/android-login.png" alt="Belka Android login"><br><sub>Login: accounts are per-server</sub></td>
     <td width="25%"><img src="docs/screenshots/android-chat.png" alt="Belka Android chat"><br><sub>Encrypted chat: attach, voice messages, call</sub></td>
     <td width="25%"><img src="docs/screenshots/android-call.png" alt="Belka Android call"><br><sub>Outgoing call: lives in a foreground service, doesn't die in the background</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" colspan="2" align="center"><img src="docs/screenshots/android-settings.png" alt="Belka Android settings" width="38%"><br><sub>Settings: accent color and interface language</sub></td>
   </tr>
 </table>
 

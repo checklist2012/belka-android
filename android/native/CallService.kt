@@ -51,13 +51,13 @@ class CallService : Service() {
         val projection = intent?.getBooleanExtra("projection", false) == true
         val camera = intent?.getBooleanExtra("camera", false) == true
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel("belka-call", "Звонки Belka", NotificationManager.IMPORTANCE_LOW))
+            NotificationChannel("belka-call", L10n.t(R.string.belka_str_001), NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0,
             Intent(this, NativeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notification = Notification.Builder(this, "belka-call")
-            .setSmallIcon(R.drawable.belka).setContentTitle("Звонок · $name")
-            .setContentText("Belka продолжает голосовой звонок").setContentIntent(open)
+            .setSmallIcon(R.drawable.belka).setContentTitle(L10n.t(R.string.belka_fmt_034, name))
+            .setContentText(L10n.t(R.string.belka_str_002)).setContentIntent(open)
             .setOngoing(true).setCategory(Notification.CATEGORY_CALL).build()
         if (Build.VERSION.SDK_INT >= 29) {
             var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK

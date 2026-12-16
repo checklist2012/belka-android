@@ -72,17 +72,17 @@ internal class Identity(
         val remote = peer.getLong("user_id")
         val name = peer.getString("username")
         val encoded = peer.getString("crypto_public_key")
-        require(remote != id || (username == name && publicKey == encoded)) { "Ключ аккаунта не совпадает" }
+        require(remote != id || (username == name && publicKey == encoded)) { L10n.t(R.string.belka_str_016) }
         val pin = JSONArray(listOf(username, name)).toString()
         val known = JSONArray(listOf(remote, encoded)).toString()
         val fingerprint = "$pin:$known"
         pairs[fingerprint]?.let { return it }
         synchronized(pins) {
             require(pins.getString(pin, null).let { it == null || it == known }) {
-                "Ключ пользователя $name изменился"
+                L10n.t(R.string.belka_fmt_039, name)
             }
             val raw = decode(encoded)
-            require(raw.size == 65 && raw[0].toInt() == 4) { "Некорректный публичный ключ" }
+            require(raw.size == 65 && raw[0].toInt() == 4) { L10n.t(R.string.belka_str_017) }
             val point = ECPoint(BigInteger(1, raw.copyOfRange(1, 33)), BigInteger(1, raw.copyOfRange(33, 65)))
             val other = KeyFactory.getInstance("EC").generatePublic(ECPublicKeySpec(point, curve))
             val shared = KeyAgreement.getInstance("ECDH").run {
@@ -124,7 +124,7 @@ internal class Identity(
         val payload = message.getJSONObject("payload")
         require(payload.getInt("version") == 1)
         val envelope = payload.getJSONArray("envelopes").objects().find { it.getLong("user_id") == id }
-            ?: return "Для вас нет ключа к сообщению"
+            ?: return L10n.t(R.string.belka_str_018)
         val room = message.getLong("conversation_id")
         val sender = message.getLong("user_id")
         val iv = payload.getString("iv")

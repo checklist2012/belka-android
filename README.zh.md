@@ -28,6 +28,7 @@ Belka 是一款与 Discord 相当的即时通讯与语音聊天软件，但完�
 原生应用，开箱即用地支持普通互联网（Clearnet）和封闭的 Yggdrasil 网络。
 
 ## 功能
+- **四语言界面**——俄语、英语、中文、印地语；语言随系统区域自动选择，也可在设置中手动切换。
 
 - **完整的原生 Kotlin 客户端，无 WebView**：聊天（E2E）、好友、
   带频道和角色的服务器、群组、带徽章的个人资料、2FA。
@@ -54,6 +55,9 @@ Belka 是一款与 Discord 相当的即时通讯与语音聊天软件，但完�
     <td width="25%"><img src="docs/screenshots/android-login.png" alt="Belka Android 登录"><br><sub>登录：每个服务器的账号彼此独立</sub></td>
     <td width="25%"><img src="docs/screenshots/android-chat.png" alt="Belka Android 聊天"><br><sub>加密聊天：回形针、语音消息、通话</sub></td>
     <td width="25%"><img src="docs/screenshots/android-call.png" alt="Belka Android 通话"><br><sub>拨出通话：运行在前台服务中，后台不掉线</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" colspan="2" align="center"><img src="docs/screenshots/android-settings.png" alt="Belka Android settings" width="38%"><br><sub>设置：强调色与界面语言</sub></td>
   </tr>
 </table>
 

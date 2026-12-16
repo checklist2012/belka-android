@@ -30,6 +30,7 @@ Belka — это мессенджер и голосовой чат уровня 
 умеет приложение глазами пользователя; архитектура и установка — ниже.
 
 ## Возможности
+- **Интерфейс на четырёх языках** — русский, английский, китайский, хинди; язык берётся из системной локали или выбирается в настройках.
 
 - **Полный нативный клиент на Kotlin, без WebView**: переписка (E2E), друзья,
   серверы с каналами и ролями, группы, профиль со значками, 2FA.
@@ -59,6 +60,9 @@ Belka — это мессенджер и голосовой чат уровня 
     <td width="25%"><img src="docs/screenshots/android-login.png" alt="Вход в Belka Android"><br><sub>Вход: аккаунты у каждого сервера свои</sub></td>
     <td width="25%"><img src="docs/screenshots/android-chat.png" alt="Чат Belka Android"><br><sub>Зашифрованная переписка: скрепка, голосовые, звонок</sub></td>
     <td width="25%"><img src="docs/screenshots/android-call.png" alt="Звонок Belka Android"><br><sub>Исходящий звонок: звонок живёт в foreground-службе и не гаснет в фоне</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" colspan="2" align="center"><img src="docs/screenshots/android-settings.png" alt="Belka Android settings" width="38%"><br><sub>Настройки: акцент и язык интерфейса</sub></td>
   </tr>
 </table>
 

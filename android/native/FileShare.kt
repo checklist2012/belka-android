@@ -96,19 +96,19 @@ internal object FileShare {
     fun upload(file: File, displayName: String, mime: String?, status: (String) -> Unit): Uploaded {
         val ordered = reachableProviders()
         if (ordered.isEmpty()) {
-            throw IllegalStateException("Файлообменники недоступны из этой сети. На Yggdrasil внешние сайты обычно не открываются — попробуй на Clearnet.")
+            throw IllegalStateException(L10n.t(R.string.belka_str_008))
         }
         var lastError: Exception? = null
         for (provider in ordered) {
             try {
-                status("Заливаем на $provider…")
+                status(L10n.t(R.string.belka_fmt_035, provider))
                 // Прогресс — только при смене процента (статусы показывает UI).
                 var lastPct = -1
                 val onProgress: (Float) -> Unit = { fraction ->
                     val pct = (fraction * 100).toInt()
                     if (pct != lastPct) {
                         lastPct = pct
-                        status("Заливаем на $provider… $pct%")
+                        status(L10n.t(R.string.belka_fmt_036, provider, pct))
                     }
                 }
                 val url = when (provider) {
@@ -121,13 +121,13 @@ internal object FileShare {
                 lastError = error
             }
         }
-        throw IllegalStateException(lastError?.message ?: "Не удалось залить файл ни на один сервис")
+        throw IllegalStateException(lastError?.message ?: L10n.t(R.string.belka_str_009))
     }
 
     private fun textReply(request: Request): String {
         client.newCall(request).execute().use { reply ->
             val text = reply.body?.string().orEmpty()
-            if (!reply.isSuccessful) throw IllegalStateException(text.ifBlank { "Сервер ответил ${reply.code}" })
+            if (!reply.isSuccessful) throw IllegalStateException(text.ifBlank { L10n.t(R.string.belka_fmt_001, reply.code) })
             return text.trim()
         }
     }
@@ -136,13 +136,13 @@ internal object FileShare {
         val servers = JSONObject(textReply(Request.Builder().url("https://api.gofile.io/servers").get().build()))
         val server = servers.optJSONObject("data")?.optJSONArray("servers")?.optJSONObject(0)
             ?.optString("name")?.takeIf(String::isNotBlank)
-            ?: throw IllegalStateException("GoFile не дал сервер загрузки")
+            ?: throw IllegalStateException(L10n.t(R.string.belka_str_010))
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("file", name, CountingBody(file.asRequestBody(mime?.toMediaTypeOrNull()), onProgress))
             .build()
         val reply = JSONObject(textReply(Request.Builder().url("https://$server.gofile.io/contents/uploadfile").post(body).build()))
         return reply.optJSONObject("data")?.optString("downloadPage")?.takeIf(String::isNotBlank)
-            ?: throw IllegalStateException("GoFile не вернул ссылку")
+            ?: throw IllegalStateException(L10n.t(R.string.belka_str_011))
     }
 
     private fun uploadFilebin(file: File, name: String, onProgress: (Float) -> Unit = {}): String {
@@ -179,20 +179,20 @@ internal object FileShare {
         val hostKnown = knownHosts.any { url.contains("://$it/") }
         val marker = text.lineSequence().firstOrNull { it.startsWith("📎") }
         if (marker == null && !hostKnown) return null
-        val name = marker?.removePrefix("📎 Файл:")?.removePrefix("📎")?.trim()?.substringBefore(" (")
+        val name = marker?.removePrefix(L10n.t(R.string.belka_str_012))?.removePrefix("📎")?.trim()?.substringBefore(" (")
             ?.takeIf(String::isNotBlank)
-            ?: url.substringAfterLast('/').substringBefore('?').ifBlank { "Файл" }
+            ?: url.substringAfterLast('/').substringBefore('?').ifBlank { L10n.t(R.string.belka_str_013) }
         val sizeText = marker?.substringAfter("(", "")?.substringBefore(")")?.takeIf(String::isNotBlank).orEmpty()
         return Card(url, name, sizeText, previewable(url))
     }
 
     fun messageText(displayName: String, size: Long, url: String): String {
         val sizeText = when {
-            size >= 1024L * 1024 * 1024 -> "${"%.1f".format(size / 1073741824.0)} ГБ"
-            size >= 1024 * 1024 -> "${"%.1f".format(size / 1048576.0)} МБ"
-            size >= 1024 -> "${size / 1024} КБ"
-            else -> "$size Б"
+            size >= 1024L * 1024 * 1024 -> L10n.t(R.string.belka_fmt_903, "%.1f".format(size / 1073741824.0))
+            size >= 1024 * 1024 -> L10n.t(R.string.belka_fmt_904, "%.1f".format(size / 1048576.0))
+            size >= 1024 -> L10n.t(R.string.belka_fmt_002, size / 1024)
+            else -> L10n.t(R.string.belka_fmt_037, size)
         }
-        return "📎 Файл: $displayName ($sizeText)\n$url"
+        return L10n.t(R.string.belka_fmt_038, displayName, sizeText, url)
     }
 }

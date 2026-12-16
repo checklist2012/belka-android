@@ -29,6 +29,7 @@ Belka Discord के स्तर का मैसेंजर और वॉइ�
 बॉक्स से बाहर संभालता है।
 
 ## सुविधाएँ
+- **चार भाषाओं में UI** — रूसी, अंग्रेज़ी, चीनी और हिन्दी; भाषा सिस्टम लोकैल से ली जाती है या सेटिंग्स में चुनी जा सकती है।
 
 - **पूरा नेटिव Kotlin क्लाइंट, WebView नहीं**: पत्राचार (E2E), दोस्त,
   चैनल और रोल वाले सर्वर, समूह, बैज के साथ प्रोफ़ाइल, 2FA।
@@ -57,6 +58,9 @@ Belka Discord के स्तर का मैसेंजर और वॉइ�
     <td width="25%"><img src="docs/screenshots/android-login.png" alt="Belka Android लॉगिन"><br><sub>लॉगिन: खाते प्रति-सर्वर हैं</sub></td>
     <td width="25%"><img src="docs/screenshots/android-chat.png" alt="Belka Android चैट"><br><sub>एन्क्रिप्टेड चैट: अटैच, वॉइस संदेश, कॉल</sub></td>
     <td width="25%"><img src="docs/screenshots/android-call.png" alt="Belka Android कॉल"><br><sub>आउटगोइंग कॉल: फ़ोरग्राउंड सेवा में रहती है, पृष्ठभूमि में नहीं मरती</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" colspan="2" align="center"><img src="docs/screenshots/android-settings.png" alt="Belka Android settings" width="38%"><br><sub>सेटिंग्स: एक्सेंट रंग और इंटरफ़ेस भाषा</sub></td>
   </tr>
 </table>
 

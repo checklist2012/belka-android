@@ -77,7 +77,7 @@ internal class Connection private constructor(
                     return@use false
                 }
                 val ok = JSONObject(reply.body?.string().orEmpty()).has("users")
-                lastProbeError = if (ok) null else "ответ без поля users"
+                lastProbeError = if (ok) null else L10n.t(R.string.belka_str_006)
                 ok
             }
         } catch (error: Exception) {
@@ -98,7 +98,7 @@ internal class Connection private constructor(
                 else if (data != null) builder.post(data.toString().toRequestBody("application/json".toMediaType()))
                 return client.newCall(builder.build()).execute().use { reply ->
                     val text = reply.body?.string().orEmpty()
-                    if (!reply.isSuccessful) throw RequestFailure(reply.code, text.ifBlank { "Сервер ответил ${reply.code}" })
+                    if (!reply.isSuccessful) throw RequestFailure(reply.code, text.ifBlank { L10n.t(R.string.belka_fmt_001, reply.code) })
                     if (text.isBlank()) JSONObject.NULL else JSONTokener(text).nextValue()
                 }
             } catch (error: IOException) {
@@ -119,7 +119,7 @@ internal class Connection private constructor(
             .build()
         return client.newCall(request).execute().use { reply ->
             val text = reply.body?.string().orEmpty()
-            if (!reply.isSuccessful) throw RequestFailure(reply.code, text.ifBlank { "Сервер ответил ${reply.code}" })
+            if (!reply.isSuccessful) throw RequestFailure(reply.code, text.ifBlank { L10n.t(R.string.belka_fmt_001, reply.code) })
             JSONObject(text).getLong("id")
         }
     }
@@ -127,7 +127,7 @@ internal class Connection private constructor(
     /// Сырые байты по пути (скачивание голосового; сервер удаляет после прослушивания всеми).
     fun getBytes(path: String): ByteArray {
         return client.newCall(Request.Builder().url(baseUrl + path).build()).execute().use { reply ->
-            if (!reply.isSuccessful) throw RequestFailure(reply.code, "Голосовое недоступно")
+            if (!reply.isSuccessful) throw RequestFailure(reply.code, L10n.t(R.string.belka_str_007))
             reply.body?.bytes() ?: ByteArray(0)
         }
     }
@@ -139,7 +139,7 @@ internal class Connection private constructor(
     fun downloadFile(path: String, dest: java.io.File, isCancelled: () -> Boolean, onProgress: (Long, Long) -> Unit): Boolean {
         val request = Request.Builder().url(baseUrl + path).build()
         return client.newCall(request).execute().use { reply ->
-            if (!reply.isSuccessful) throw RequestFailure(reply.code, "Сервер ответил ${reply.code}")
+            if (!reply.isSuccessful) throw RequestFailure(reply.code, L10n.t(R.string.belka_fmt_001, reply.code))
             val body = reply.body ?: return false
             val total = body.contentLength()
             body.byteStream().use { input ->
