@@ -434,4 +434,9 @@
     <string name="belka_str_lang_name">Язык</string>
     <string name="belka_str_lang_system">Системная</string>
     <string name="belka_str_lang_current">Язык интерфейса: %1$s</string>
+    <string name="belka_fmt_900">«%1$s» будет удалён с сервера у всех участников.</string>
+    <string name="belka_fmt_901">«%1$s» и его переписка будут удалены.</string>
+    <string name="belka_fmt_902">%1$s · %2$s · %3$s уч.</string>
+    <string name="belka_fmt_903">%1$s ГБ</string>
+    <string name="belka_fmt_904">%1$s МБ</string>
 </resources>

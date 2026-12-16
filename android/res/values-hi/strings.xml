@@ -434,4 +434,9 @@
     <string name="belka_str_lang_name">भाषा</string>
     <string name="belka_str_lang_system">सिस्टम</string>
     <string name="belka_str_lang_current">इंटरफ़ेस भाषा: %1$s</string>
+    <string name="belka_fmt_900">«%1$s» सभी सदस्यों के लिए सर्वर से हटा दिया जाएगा।</string>
+    <string name="belka_fmt_901">«%1$s» और उसकी चैट हटा दी जाएगी।</string>
+    <string name="belka_fmt_902">%1$s · %2$s · %3$s सदस्य</string>
+    <string name="belka_fmt_903">%1$s GB</string>
+    <string name="belka_fmt_904">%1$s MB</string>
 </resources>
