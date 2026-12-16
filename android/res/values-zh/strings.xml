@@ -457,8 +457,16 @@
     <string name="belka_str_back_instances">返回实例选择</string>
     <string name="belka_adm_autoup">从 GitHub 自动更新服务器</string>
     <string name="belka_adm_webrtc">通话使用 WebRTC（实验性）</string>
-    <string name="belka_adm_webrtc_note">不支持 WebRTC 的客户端将自动继续使用 websocket 中继。Android 目前始终使用 websocket 中继。</string>
+    <string name="belka_adm_webrtc_note">不支持 WebRTC 的客户端自动继续使用 websocket 中继。Android 通过服务器桥接接收电脑声音。</string>
     <string name="belka_adm_upd_title">Belka 更新</string>
     <string name="belka_fmt_upd_server">Belka 服务器有新版本：%1$s</string>
     <string name="belka_fmt_upd_apk">Android 应用有新版本：%1$s</string>
+    <string name="belka_adm_check_updates">立即检查 GitHub 更新</string>
+    <string name="adm_upd_new_server">服务器新版本：</string>
+    <string name="adm_upd_current_server">服务器已是最新：</string>
+    <string name="adm_upd_new_apk">Android 新版本：</string>
+    <string name="adm_upd_current_apk">Android 已是最新：</string>
+    <string name="adm_upd_token">GitHub 令牌：</string>
+    <string name="adm_upd_token_ok">已配置</string>
+    <string name="adm_upd_token_no">未设置（私有仓库需要）</string>
 </resources>
