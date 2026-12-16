@@ -469,4 +469,5 @@
     <string name="adm_upd_token">GitHub token:</string>
     <string name="adm_upd_token_ok">configured</string>
     <string name="adm_upd_token_no">not set (needed for a private repository)</string>
+    <string name="belka_donate_dev_title">Поддержать разработчиков проекта Belka</string>
 </resources>

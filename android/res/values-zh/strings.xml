@@ -469,4 +469,5 @@
     <string name="adm_upd_token">GitHub 令牌：</string>
     <string name="adm_upd_token_ok">已配置</string>
     <string name="adm_upd_token_no">未设置（私有仓库需要）</string>
+    <string name="belka_donate_dev_title">支持 Belka 开发者</string>
 </resources>

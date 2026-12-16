@@ -2346,6 +2346,17 @@ class NativeActivity : Activity() {
                 }
             } }
         })
+        content.addView(divider())
+        content.addView(text(L10n.t(R.string.belka_donate_dev_title), 14, bold = true).apply { setPadding(0, dp(10), 0, dp(4)) })
+        for ((coin, address) in listOf(
+            "BTC" to "bc1qtt67fvj2r8g9u60dxnlvp9q7h4r4cctl0ar7vp",
+            "ETH" to "0x09a404df79d3521e6a317d8a455416e442b0a8a9",
+            "USDT" to "TBz6d1yGetZfkA9a4C1KphKYtTTjnTS5Zx",
+        )) {
+            val row = horizontal().apply { setPadding(0, dp(3), 0, dp(3)) }
+            row.addView(text("$coin: $address", 12, BelkaStyle.muted))
+            content.addView(row)
+        }
         if (isAdmin) fullWidth(content, button(L10n.t(R.string.belka_str_342)) { editDonation(data, dialog) })
         dialog.show()
         dialog.window?.apply {

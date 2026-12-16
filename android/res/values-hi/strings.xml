@@ -469,4 +469,5 @@
     <string name="adm_upd_token">GitHub टोकन:</string>
     <string name="adm_upd_token_ok">कॉन्फ़िगर है</string>
     <string name="adm_upd_token_no">सेट नहीं (प्राइवेट रिपॉज़िटरी के लिए ज़रूरी)</string>
+    <string name="belka_donate_dev_title">Belka डेवलपर्स का समर्थन करें</string>
 </resources>

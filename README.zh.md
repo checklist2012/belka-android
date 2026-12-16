@@ -385,6 +385,14 @@ SDK/NDK，密钥取自以上机密。
   （`<服务器>/updates/android`）与自已版本——设置 → 更新里的
   「检查更新」参数有帮助。
 
+## 支持 Belka 开发者
+
+如果 Belka 对你有帮助，可以直接支持项目的创建者和开发者（这不是实例赞助者徽章——那个由你的服务器所有者设置）：
+
+- BTC：`bc1qtt67fvj2r8g9u60dxnlvp9q7h4r4cctl0ar7vp`
+- ETH：`0x09a404df79d3521e6a317d8a455416e442b0a8a9`
+- USDT（TRC-20）：`TBz6d1yGetZfkA9a4C1KphKYtTTjnTS5Zx`
+
 ## 许可证
 
 MIT——见仓库根目录的 `LICENSE` 文件。
