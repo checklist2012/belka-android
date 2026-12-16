@@ -11,6 +11,7 @@ tools="$ANDROID_HOME/build-tools/36.0.0"
 platform="$ANDROID_HOME/platforms/android-35/android.jar"
 ygg_version=v0.5.15
 mobile_version=v0.0.0-20261210021432-8278c22f72ca
+webrtc_version=97.4692.04
 mkdir -p "$cache" "$(dirname "$output")"
 work=$(mktemp -d "$cache/build.XXXXXX")
 trap 'rm -rf "$work"' EXIT
@@ -67,18 +68,30 @@ version_name=$(sed -n 's/^VERSION_NAME=//p' "$src/version.properties" | tr -d ' 
     --version-code "$version_code" --version-name "$version_name" \
     --java "$work/generated" -A "$work/assets" "$work/resources.zip" -o "$work/base.apk"
 unzip -p "$cache/yggsocks.aar" classes.jar > "$work/ygg.jar"
+webrtc_aar="$cache/webrtc-$webrtc_version.aar"
+if [ ! -s "$webrtc_aar" ]; then
+    echo "==> downloading WebRTC AAR $webrtc_version"
+    curl -fsSL "https://jitpack.io/com/github/webrtc-sdk/android/$webrtc_version/android-$webrtc_version.aar" -o "$webrtc_aar"
+fi
+unzip -p "$webrtc_aar" classes.jar > "$work/webrtc.jar"
 find "$work/generated" -name '*.java' -print > "$work/sources"
 javac --release 17 -classpath "$platform" -d "$work/classes" @"$work/sources"
 stdlib="$k/kotlin-stdlib-2.1.21.jar"
 okhttp="$k/okhttp-4.12.0.jar"
 okio="$k/okio-jvm-3.6.0.jar"
 java -cp "$k/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 17 \
-    -classpath "$platform:$work/classes:$work/ygg.jar:$stdlib:$okhttp:$okio" \
+    -classpath "$platform:$work/classes:$work/ygg.jar:$work/webrtc.jar:$stdlib:$okhttp:$okio" \
     -d "$work/classes" "$src"/native/*.kt
 jar --create --file "$work/belka.jar" -C "$work/classes" .
-"$tools/d8" --min-api 26 --lib "$platform" --output "$work/dex" "$work/belka.jar" "$work/ygg.jar" "$stdlib" "$okhttp" "$okio"
+# EXPERIMENTAL WebRTC (org.webrtc via webrtc-sdk AAR): native ARM libraries.
+"$tools/d8" --min-api 26 --lib "$platform" --output "$work/dex" "$work/belka.jar" "$work/ygg.jar" "$work/webrtc.jar" "$stdlib" "$okhttp" "$okio"
 unzip -q "$cache/yggsocks.aar" 'jni/arm64-v8a/*' 'jni/armeabi-v7a/*' -d "$work/apk"
 mv "$work/apk/jni" "$work/apk/lib"
+rtc_jni=$(mktemp -d "$work/rtcjni.XXXXXX")
+unzip -oq "$webrtc_aar" 'jni/arm64-v8a/*' 'jni/armeabi-v7a/*' -d "$rtc_jni"
+cp -f "$rtc_jni"/jni/arm64-v8a/* "$work/apk/lib/arm64-v8a/" 2>/dev/null || true
+cp -f "$rtc_jni"/jni/armeabi-v7a/* "$work/apk/lib/armeabi-v7a/" 2>/dev/null || true
+rm -rf "$rtc_jni"
 cp "$work/dex"/classes*.dex "$work/apk/"
 (
     cd "$work/apk"

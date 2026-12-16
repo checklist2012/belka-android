@@ -31,7 +31,7 @@ client is a native app without WebView that handles both the regular internet
 ## Features
 - **UI in four languages** — Russian, English, Chinese and Hindi; the language follows your system locale or can be picked in settings.
 - **Admin limits & cleanup** — a Belka administrator tunes instance limits (message length, messages per chat before wipe, channels, voice, groups), toggles weekly auto-cleanup and can wipe all messages now; same in Android.
-- **WebRTC (experimental)** — an administrator can enable P2P media for everyone with one checkbox in settings; clients without WebRTC automatically stay on the websocket relay, and Android always uses the relay for now.
+- **WebRTC (experimental)** — an administrator enables P2P media with one checkbox; Android and web connect directly, and the websocket relay remains an automatic fallback.
 - **Server auto-updates**: the VPS and router check GitHub daily and install fresh releases themselves; the administrator sees an update reminder and can press "Check GitHub updates now".
 
 - **A full native Kotlin client, no WebView**: correspondence (E2E), friends,
@@ -389,7 +389,7 @@ Accounts are not linked between instances: on a new server you register separate
 
 The format is forgiving: you can just list links comma-separated in one string (`"https://a.example.org, https://b.example.org"`) — the apps fill in names by themselves.
 
-**WebRTC on Android:** the app has no native WebRTC engine — it always uses the server's websocket relay. When an administrator enables experimental WebRTC, web clients connect P2P but keep publishing the microphone to the relay as well, so **PC audio is audible on Android too** through the server bridge (`bridgeWebRtcToWs`).
+**WebRTC on Android:** the app embeds a real WebRTC engine (`org.webrtc`, experimental). When an administrator enables it, Android and the PC connect P2P via SDP/ICE signalled through the server's `voice_signal`, and PC audio arrives as a native remote audio track. If WebRTC is unavailable or the ICE connection fails, the call automatically stays on the websocket relay — sound does not disappear.
 
 ## Repository map (for AI agents)
 

@@ -22,12 +22,14 @@ import java.util.concurrent.TimeUnit
 internal data class VoicePlace(val id: Long, val name: String, val kind: String, val server: Long? = null)
 
 internal class Calls(
-    context: Context, private val network: Connection, private val identity: Identity,
+    private val context: Context, private val network: Connection, private val identity: Identity,
     private val worker: ExecutorService, private val update: (String, JSONObject) -> Unit,
     // Кадры видео идут отдельным колбэком с сырыми байтами: раньше каждый кадр
     // гонялся через Base64-строку и JSONObject (лишние аллокации на 10+ fps).
     private val videoFrame: (Long, Int, ByteArray) -> Unit = { _, _, _ -> },
+    private val rtcConfig: JSONObject = JSONObject(),
 ) : Closeable {
+    @Volatile private var rtc: RtcAudio? = null
     private val main = Handler(Looper.getMainLooper())
     private val manager = context.getSystemService(AudioManager::class.java)
     private val sendQueue = ThreadPoolExecutor(1, 1, 1, TimeUnit.SECONDS, ArrayBlockingQueue(5),
@@ -72,7 +74,28 @@ internal class Calls(
 
     fun connect() {
         if (closed) return
-        socket = network.socket("/ws", object : WebSocketListener() {
+        worker.execute {
+            // /rtc-config требует cookie: читаем его после входа, на фоновом
+            // потоке, и только потом поднимаем WebSocket — тогда ростер не
+            // застанет WebRTC-приёмник неинициализированным.
+            val config = runCatching { network.get("/rtc-config") as JSONObject }
+                .getOrDefault(rtcConfig)
+            val receiver = if (config.optString("mediaTransport") == "webrtc") {
+                runCatching {
+                    RtcAudio(context, config, { target, signal ->
+                        voiceSignal(target, JSONObject().put("rtc", signal))
+                    }) { id, ok ->
+                        // WebRTC уже даёт звук этого участника: выключаем его
+                        // копию из websocket-релея, чтобы не было двойного звука.
+                        audio?.sourceVolume(id, if (ok) 0f else 1f)
+                        update("rtc_state", obj("ok" to ok))
+                    }
+                }.onFailure { error -> android.util.Log.w("belka-rtc", "init failed: ${error.message}") }.getOrNull()
+            } else null
+            main.post {
+                if (closed) { receiver?.close(); return@post }
+                rtc = receiver
+                socket = network.socket("/ws", object : WebSocketListener() {
             override fun onOpen(ws: WebSocket, response: Response) = dispatch(ws) {
                 reconnectAttempts = 0
                 connected = true
@@ -93,8 +116,10 @@ internal class Calls(
                 }
             }
             override fun onFailure(ws: WebSocket, error: Throwable, response: Response?) = offline(ws)
-            override fun onClosed(ws: WebSocket, code: Int, reason: String) = offline(ws)
-        })
+                override fun onClosed(ws: WebSocket, code: Int, reason: String) = offline(ws)
+                })
+            }
+        }
     }
 
     private fun resumeActiveCall(ws: WebSocket) {
@@ -376,6 +401,8 @@ internal class Calls(
         if (audio != null) manager.mode = priorAudioMode
         audio?.close()
         audio = null
+        rtc?.close()
+        rtc = null
     }
 
     private fun onEvent(type: String, data: JSONObject) {
@@ -423,7 +450,18 @@ internal class Calls(
                 refreshKeys(id)
                 broadcastVideoState()
                 data.optJSONArray("users")?.let { users ->
-                    for (i in 0 until users.length()) sendScreenWatchTo(users.optLong(i))
+                    android.util.Log.d("belka-rtc", "roster received, rtc=${rtc != null}")
+                    val ids = (0 until users.length()).map { users.optLong(it) }.filter { it != 0L }
+                    for (id in ids) sendScreenWatchTo(id)
+                    rtc?.onRoster(ids, identity.id)
+                }
+            }
+            "voice_signal" -> if (place?.id == id) {
+                val from = data.optLong("from_user")
+                val payload = data.optJSONObject("signal")?.optJSONObject("rtc")
+                if (from != 0L && payload != null) {
+                    android.util.Log.d("belka-rtc", "signal from $from payload=$payload")
+                    rtc?.onSignal(from, payload)
                 }
             }
             "voice_presence" -> if (place?.id == id) {

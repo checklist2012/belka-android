@@ -81,6 +81,7 @@ class NativeActivity : Activity() {
     internal var ringtone: android.media.MediaPlayer? = null
     internal var notifPlayer: android.media.MediaPlayer? = null
     internal var rootFrame: FrameLayout? = null
+    internal var rtcConfig: JSONObject = JSONObject()
     internal var yggWatchdogStarted = false
     internal var yggWatchdogAttempt = 0
     internal var voiceRecorder: MediaRecorder? = null
@@ -286,6 +287,7 @@ class NativeActivity : Activity() {
                     }
                 }
                 val ready = live
+                rtcConfig = runCatching { ready.get("/rtc-config") as JSONObject }.getOrDefault(JSONObject())
                 val previousIdentity = if (afterConnect == null) restore(ready) else null
                 runOnUiThread {
                     if (serial != attempt || isDestroyed) kotlin.concurrent.thread(name = "belka-close") { ready.close() }
@@ -378,7 +380,7 @@ class NativeActivity : Activity() {
     internal fun enter(user: Identity) {
         val api = connection ?: return
         identity = user
-        calls = Calls(this, api, user, worker, ::event, ::handleVideoFrame).also { client ->
+        calls = Calls(this, api, user, worker, ::event, ::handleVideoFrame, rtcConfig).also { client ->
             client.prepareMicrophone(hasMic())
             client.connect()
         }

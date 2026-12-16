@@ -18,3 +18,4 @@ The Kotlin compiler and runtime use Apache License 2.0. OkHttp and Okio are
 distributed under Apache License 2.0.
 The libass-wasm package and WASM renderer source are version 4.1.0 from
 `https://registry.npmjs.org/libass-wasm/-/libass-wasm-4.1.0.tgz`.
+* WebRTC (org.webrtc via webrtc-sdk, experimental calls) — BSD-3-Clause; see `licenses/WebRTC-LICENSE.txt`.
