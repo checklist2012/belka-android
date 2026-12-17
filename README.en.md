@@ -381,7 +381,7 @@ There are three places for new servers, from widest reach to narrowest:
    `/etc/belka/data/instances.json`) — the server creates it itself on first start,
    with the format explained inside. Addresses you add there are merged by the
    server with the GitHub list and served to clients; no restart needed —
-   the file is re-read on every request.
+   file changes invalidate the cache automatically, no restart needed.
 3. **My phone only.** The "Add your server" button on the selection screen —
    the address is stored locally on the device and sent nowhere.
 

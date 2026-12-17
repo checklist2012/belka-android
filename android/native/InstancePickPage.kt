@@ -144,8 +144,16 @@ internal fun NativeActivity.instancePickPage(current: Network) {
             synchronized(byUrl) { rows.forEach { byUrl.putIfAbsent(it.url, it) } }
         }
         val fetchers = mutableListOf<Thread>()
-        fetchers += kotlin.concurrent.thread(name = "belka-instances") {
-            fetchInstancesJson(ServerConfig.INSTANCES_GITHUB_URL)?.let { merge(parseInstances(it)) }
+        // Каждый тип сервера держит свой список в своём репозитории, плюс
+        // общий список belka-android — merges по URL без дубликатов.
+        for (url in listOf(
+            ServerConfig.INSTANCES_GITHUB_URL,
+            ServerConfig.CLEARNET_INSTANCES_URL,
+            ServerConfig.YGGDRASIL_INSTANCES_URL,
+        )) {
+            fetchers += kotlin.concurrent.thread(name = "belka-instances") {
+                fetchInstancesJson(url)?.let { merge(parseInstances(it)) }
+            }
         }
         if (api != null) {
             fetchers += kotlin.concurrent.thread(name = "belka-instances") {

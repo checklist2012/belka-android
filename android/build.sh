@@ -71,7 +71,9 @@ unzip -p "$cache/yggsocks.aar" classes.jar > "$work/ygg.jar"
 webrtc_aar="$cache/webrtc-$webrtc_version.aar"
 if [ ! -s "$webrtc_aar" ]; then
     echo "==> downloading WebRTC AAR $webrtc_version"
-    curl -fsSL "https://jitpack.io/com/github/webrtc-sdk/android/$webrtc_version/android-$webrtc_version.aar" -o "$webrtc_aar"
+    curl -fsSL "https://jitpack.io/com/github/webrtc-sdk/android/$webrtc_version/android-$webrtc_version.aar" -o "$work/webrtc.aar.tmp"
+    unzip -tq "$work/webrtc.aar.tmp" >/dev/null
+    mv "$work/webrtc.aar.tmp" "$webrtc_aar"
 fi
 unzip -p "$webrtc_aar" classes.jar > "$work/webrtc.jar"
 find "$work/generated" -name '*.java' -print > "$work/sources"

@@ -341,11 +341,11 @@ SDK/NDK，密钥取自以上机密。
    `{"name": "Clearnet instance", "url": "https://chat.example.org"}` 或
    `{"name": "Yggdrasil instance", "url": "https://[200:xxxx::1]:8443"}`。
    名称是用户看到的标签；url 无尾随斜杠；IPv6 写在方括号里。提交后自动同步：
-   本类服务器启动时和每天拉取并经 `/instances.json` 提供，Android 打开选择页时拉取两文件及本仓库文件。
+   本类服务器启动时和每天拉取并经 `/instances.json` 提供，Android 打开选择页时拉取这两个文件及本仓库文件。
 2. **服务器自身的文件。** 数据目录里有 `instances.json`
    （VPS：`/var/lib/belka-clearnet/instances.json`；路由器：`/etc/belka/data/instances.json`）——
    服务器首次启动时自己创建，格式说明写在文件里。你加的地址会与 GitHub 列表合并后
-   提供给客户端，无需重启（每次请求都重新读取）。
+   提供给客户端，无需重启（文件变更会自动使缓存失效）。
 3. **只有我的手机。** 服务器选择页的「添加自己的服务器」按钮——地址只存本机，不外传。
 
 不同实例的账户互不相通：在新服务器上需要单独注册。

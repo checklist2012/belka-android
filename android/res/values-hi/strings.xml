@@ -457,7 +457,7 @@
     <string name="belka_str_back_instances">इंस्टेंस चुनने पर वापस जाएँ</string>
     <string name="belka_adm_autoup">GitHub से सर्वर स्वतः-अपडेट</string>
     <string name="belka_adm_webrtc">कॉल के लिए WebRTC (प्रयोगात्मक)</string>
-    <string name="belka_adm_webrtc_note">WebRTC के बिना क्लाइंट स्वतः websocket रिले पर रहेंगे। Android सर्वर ब्रिज से पीसी की ध्वनि पाता है।</string>
+    <string name="belka_adm_webrtc_note">WebRTC के बिना क्लाइंट स्वतः websocket रिले पर रहेंगे। Android पीसी की ध्वनि सीधे WebRTC ऑडियो ट्रैक से पाता है।</string>
     <string name="belka_adm_upd_title">Belka अपडेट</string>
     <string name="belka_fmt_upd_server">Belka सर्वर का नया संस्करण उपलब्ध है: %1$s</string>
     <string name="belka_fmt_upd_apk">Android ऐप का नया संस्करण उपलब्ध है: %1$s</string>

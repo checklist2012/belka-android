@@ -28,6 +28,8 @@ internal class RtcAudio(
     private val factory: PeerConnectionFactory
     private val peers = mutableMapOf<Long, PeerConnection>()
     private val remotes = mutableMapOf<Long, AudioTrack>()
+    // ICE может прийти раньше SDP — буферизуем и применяем после remote description.
+    private val pendingIce = mutableMapOf<Long, MutableList<IceCandidate>>()
     private val config: PeerConnection.RTCConfiguration
 
     init {
@@ -71,9 +73,13 @@ internal class RtcAudio(
             override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
             override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
                 android.util.Log.d("belka-rtc", "ice $id: $state")
-                if (state == PeerConnection.IceConnectionState.FAILED ||
+                if (state == PeerConnection.IceConnectionState.CONNECTED ||
+                    state == PeerConnection.IceConnectionState.COMPLETED) {
+                    onRemote(id, true)
+                } else if (state == PeerConnection.IceConnectionState.FAILED ||
                     state == PeerConnection.IceConnectionState.DISCONNECTED) {
                     onRemote(id, false)
+                    if (state == PeerConnection.IceConnectionState.FAILED) remove(id)
                 }
             }
             override fun onIceConnectionReceivingChange(receiving: Boolean) {}
@@ -140,6 +146,7 @@ internal class RtcAudio(
             )
             connection.setRemoteDescription(object : SimpleSdp() {
                 override fun onSetSuccess() {
+                    for (candidate in pendingIce.remove(from).orEmpty()) connection.addIceCandidate(candidate)
                     if (description.type == SessionDescription.Type.OFFER) {
                         connection.createAnswer(object : SimpleSdp() {
                             override fun onCreateSuccess(answer: SessionDescription?) {
@@ -157,10 +164,22 @@ internal class RtcAudio(
         }
         val ice = payload.optJSONObject("ice")
         if (ice != null) {
-            connection.addIceCandidate(
-                IceCandidate(ice.optString("sdpMid"), ice.optInt("sdpMLineIndex"), ice.optString("candidate")),
+            val candidate = IceCandidate(
+                ice.optString("sdpMid"), ice.optInt("sdpMLineIndex"), ice.optString("candidate"),
             )
+            if (connection.remoteDescription == null) {
+                pendingIce.getOrPut(from) { mutableListOf() }.add(candidate)
+            } else {
+                connection.addIceCandidate(candidate)
+            }
         }
+    }
+
+    fun remove(id: Long) {
+        peers.remove(id)?.close()
+        remotes.remove(id)?.setEnabled(false)
+        pendingIce.remove(id)
+        onRemote(id, false)
     }
 
     private abstract class SimpleSdp : SdpObserver {
@@ -174,6 +193,7 @@ internal class RtcAudio(
         for (connection in peers.values) connection.close()
         peers.clear()
         remotes.clear()
+        pendingIce.clear()
         factory.dispose()
     }
 }

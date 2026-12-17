@@ -18,4 +18,10 @@ internal object ServerConfig {
      */
     const val INSTANCES_GITHUB_URL =
         "https://raw.githubusercontent.com/checklist2012/belka-android/main/instances.json"
+
+    /** Дополнительные списки по типам серверов: каждый репозиторий держит свой. */
+    const val CLEARNET_INSTANCES_URL =
+        "https://raw.githubusercontent.com/checklist2012/belka-clearnet/main/instances.json"
+    const val YGGDRASIL_INSTANCES_URL =
+        "https://raw.githubusercontent.com/checklist2012/belka-yggdrasil/main/instances.json"
 }

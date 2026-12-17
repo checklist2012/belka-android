@@ -205,7 +205,7 @@ import org.json.JSONObject
                 }
                 // Напоминание только администраторам: вышла новая версия сервера
                 // или Android APK. Диалог сам закрывается через 10 секунд.
-                request({ (it.get("/admin/update-check") as JSONObject) }) { upd ->
+                request({ (it.get("/admin/update-check?force=1") as JSONObject) }) { upd ->
                     val updParts = mutableListOf<String>()
                     if (upd.optBoolean("server_update")) {
                         updParts.add(L10n.t(R.string.belka_fmt_upd_server, upd.optString("server_latest")))

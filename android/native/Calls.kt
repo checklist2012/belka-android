@@ -484,6 +484,7 @@ internal class Calls(
                 screenWatchSent.remove(user)
                 audio?.remove(user)
                 audio?.remove(user * 10 + 3)
+                rtc?.remove(user)
             }
             "voice_speaking" -> if (place?.id == id) {
                 // Лёгкое событие вместо полного ростера: только флаг говорящего.
