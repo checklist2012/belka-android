@@ -119,10 +119,11 @@ import org.json.JSONObject
             var limitsState: JSONObject? = null
             val limitButtons = mutableListOf<Pair<Button, String>>()
             fun limitRow(labelId: Int, field: String) {
+                val fallback = if (field == "voice_message_limit") 10L else -1L
                 var rowButtonHolder: Button? = null
-                val rowButton = button(L10n.t(labelId) + ": " + (limitsState?.optLong(field, -1)?.takeIf { it >= 0 }?.toString() ?: "…")) {
+                val rowButton = button(L10n.t(labelId) + ": " + (limitsState?.optLong(field, fallback)?.takeIf { it >= 0 }?.toString() ?: "…")) {
                     val input = EditText(this).apply {
-                        setText((limitsState?.optLong(field, 0) ?: 0).toString())
+                        setText((limitsState?.optLong(field, fallback) ?: fallback).toString())
                         inputType = InputType.TYPE_CLASS_NUMBER
                     }
                     AlertDialog.Builder(this).setTitle(L10n.t(labelId)).setView(input)
@@ -147,6 +148,7 @@ import org.json.JSONObject
             limitRow(R.string.belka_adm_textch, "text_channels_limit")
             limitRow(R.string.belka_adm_voicech, "voice_channels_limit")
             limitRow(R.string.belka_adm_voiceroom, "voice_room_limit")
+            limitRow(R.string.belka_adm_voicemsg, "voice_message_limit")
             limitRow(R.string.belka_adm_group, "group_limit")
             val weeklyRow = horizontal()
             val weeklyBox = CheckBox(this)
@@ -180,9 +182,10 @@ import org.json.JSONObject
                         "text_channels_limit" -> R.string.belka_adm_textch
                         "voice_channels_limit" -> R.string.belka_adm_voicech
                         "voice_room_limit" -> R.string.belka_adm_voiceroom
+                        "voice_message_limit" -> R.string.belka_adm_voicemsg
                         else -> R.string.belka_adm_group
                     }
-                    rowButton.text = L10n.t(labelId) + ": " + loaded.optLong(field, -1)
+                    rowButton.text = L10n.t(labelId) + ": " + loaded.optLong(field, if (field == "voice_message_limit") 10L else -1L)
                 }
                 weeklyBox.isChecked = loaded.optBoolean("weekly_clean", true)
                 autoBox.isChecked = loaded.optBoolean("auto_update", true)

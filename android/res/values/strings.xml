@@ -216,6 +216,8 @@
     <string name="belka_str_214">The voice message wasn\'t recorded</string>
     <string name="belka_str_215">Delete the message?</string>
     <string name="belka_str_216">The message will be deleted for all members on the server.</string>
+    <string name="belka_str_copy">Copy</string>
+    <string name="belka_str_copied">Copied to clipboard</string>
     <string name="belka_str_217">Update the app</string>
     <string name="belka_str_218">Log in first</string>
     <string name="belka_str_219">Checking for updates…</string>
@@ -445,6 +447,7 @@
     <string name="belka_adm_textch">Text channels per server</string>
     <string name="belka_adm_voicech">Voice channels per server</string>
     <string name="belka_adm_voiceroom">People in a voice channel</string>
+    <string name="belka_adm_voicemsg">Voice message limit (default 10)</string>
     <string name="belka_adm_group">People in a group call</string>
     <string name="belka_adm_weekly">Weekly auto-cleanup</string>
     <string name="belka_adm_save">Save</string>

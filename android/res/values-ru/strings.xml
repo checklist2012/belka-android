@@ -216,6 +216,8 @@
     <string name="belka_str_214">Голосовое не записалось</string>
     <string name="belka_str_215">Удалить сообщение?</string>
     <string name="belka_str_216">Сообщение будет удалено у всех участников на сервере.</string>
+    <string name="belka_str_copy">Копировать</string>
+    <string name="belka_str_copied">Скопировано в буфер обмена</string>
     <string name="belka_str_217">Обновить приложение</string>
     <string name="belka_str_218">Сначала войди в аккаунт</string>
     <string name="belka_str_219">Проверяем обновления…</string>
@@ -445,6 +447,7 @@
     <string name="belka_adm_textch">Текстовых каналов на сервере</string>
     <string name="belka_adm_voicech">Голосовых каналов на сервере</string>
     <string name="belka_adm_voiceroom">Людей в голосовом канале</string>
+    <string name="belka_adm_voicemsg">Лимит голосовых сообщений (по умолчанию 10)</string>
     <string name="belka_adm_group">Людей в групповом звонке</string>
     <string name="belka_adm_weekly">Авто-очистка каждую неделю</string>
     <string name="belka_adm_save">Сохранить</string>

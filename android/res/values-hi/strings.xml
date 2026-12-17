@@ -216,6 +216,8 @@
     <string name="belka_str_214">वॉइस संदेश रिकॉर्ड नहीं हुआ</string>
     <string name="belka_str_215">संदेश हटाएँ?</string>
     <string name="belka_str_216">संदेश सर्वर पर सभी सदस्यों के लिए हटाया जाएगा।</string>
+    <string name="belka_str_copy">कॉपी करें</string>
+    <string name="belka_str_copied">क्लिपबोर्ड पर कॉपी किया गया</string>
     <string name="belka_str_217">ऐप अपडेट करें</string>
     <string name="belka_str_218">पहले खाते में लॉग इन करें</string>
     <string name="belka_str_219">अपडेट जाँच रहे हैं…</string>
@@ -445,6 +447,7 @@
     <string name="belka_adm_textch">प्रति सर्वर टेक्स्ट चैनल</string>
     <string name="belka_adm_voicech">प्रति सर्वर वॉइस चैनल</string>
     <string name="belka_adm_voiceroom">वॉइस चैनल में लोग</string>
+    <string name="belka_adm_voicemsg">वॉइस संदेश सीमा (डिफ़ॉल्ट 10)</string>
     <string name="belka_adm_group">समूह कॉल में लोग</string>
     <string name="belka_adm_weekly">साप्ताहिक स्वतः-सफ़ाई</string>
     <string name="belka_adm_save">सहेजें</string>

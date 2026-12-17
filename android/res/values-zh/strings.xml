@@ -216,6 +216,8 @@
     <string name="belka_str_214">语音消息未录制成功</string>
     <string name="belka_str_215">删除消息？</string>
     <string name="belka_str_216">该消息将在服务器上对所有成员删除。</string>
+    <string name="belka_str_copy">复制</string>
+    <string name="belka_str_copied">已复制到剪贴板</string>
     <string name="belka_str_217">更新应用</string>
     <string name="belka_str_218">请先登录账户</string>
     <string name="belka_str_219">检查更新中…</string>
@@ -445,6 +447,7 @@
     <string name="belka_adm_textch">每服务器文字频道数</string>
     <string name="belka_adm_voicech">每服务器语音频道数</string>
     <string name="belka_adm_voiceroom">语音频道人数上限</string>
+    <string name="belka_adm_voicemsg">语音消息数量上限（默认 10）</string>
     <string name="belka_adm_group">群组通话人数上限</string>
     <string name="belka_adm_weekly">每周自动清理</string>
     <string name="belka_adm_save">保存</string>

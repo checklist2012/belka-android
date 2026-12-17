@@ -3,6 +3,8 @@ package space.djparkour.belka
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -101,6 +103,22 @@ class NativeActivity : Activity() {
     internal var transportUrl: String = ""
     // Последний загруженный список инстансов по сетям: фолбэк при недоступности выбранного.
     internal var instanceCache: Map<Network, List<Pair<String, String>>> = emptyMap()
+    internal var pendingRestorePage: Page? = null
+    // Точный текст своих сообщений: используется, если расшифровка own-конверта
+    // не удалась (эмодзи в таком сообщении иначе пропадали из своего пузыря).
+    internal val ownDraftCache = HashMap<Long, String>()
+
+    private data class Retained(
+        val connection: Connection?, val identity: Identity?, val calls: Calls?,
+        val page: Page, val history: ArrayDeque<Page>,
+        val chosenInstanceName: String, val transportUrl: String,
+        val instanceCache: Map<Network, List<Pair<String, String>>>,
+    )
+
+    override fun onRetainNonConfigurationInstance(): Any? = Retained(
+        connection, identity, calls, page, ArrayDeque(history),
+        chosenInstanceName, transportUrl, instanceCache,
+    )
     internal var updateLatestCode = 0L
     internal var updateLatestName = ""
     internal var updateLatestSha = ""
@@ -150,6 +168,7 @@ class NativeActivity : Activity() {
         val author: String, val body: String, val timestamp: Long, val own: Boolean,
         val userId: Long = 0, val authorColor: Int = BelkaStyle.ink, val serverId: Long? = null,
         val id: Long = 0,
+        val authorEmoji: String = "",
     )
     internal data class DirectoryRow(
         val title: String, val detail: String, val icon: BelkaIcon, val avatar: String = "",
@@ -179,9 +198,64 @@ class NativeActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::goBack,
         )
+        // Activity пересоздана, но процесс жив: используем живое соединение
+        // и состояние интерфейса — без переподключения к Ygg и без списка инстансов.
+        (lastNonConfigurationInstance as? Retained)?.let { state ->
+            connection = state.connection
+            identity = state.identity
+            calls = state.calls
+            page = state.page
+            history.clear(); history.addAll(state.history)
+            chosenInstanceName = state.chosenInstanceName
+            transportUrl = state.transportUrl
+            instanceCache = state.instanceCache
+            calls?.rebind(::event, ::handleVideoFrame)
+            show(page)
+            return
+        }
+        pendingRestorePage = savedInstanceState?.getString("belka_page")?.let(::pageFromTag)
         val saved = prefs.getString("network", null)
-        if (saved == null) choose() else connectTransport(Network.valueOf(saved))
+        if (saved == null) {
+            choose()
+        } else {
+            val target = Network.valueOf(saved)
+            val (url, name) = instanceFor(target)
+            connect(target, url, name)
+        }
     }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("belka_page", pageTag(page))
+    }
+
+    internal fun pageTag(p: Page): String = when (p) {
+        Page.Login -> "login"
+        is Page.Directory -> "dir"
+        is Page.Server -> "server:${p.id}"
+        is Page.Members -> "members:${p.id}"
+        is Page.Chat -> "chat:${p.place.id}|${p.place.name}|${p.place.kind}|${p.place.server}"
+        Page.Call -> "call"
+        is Page.InstancePick -> "pick:${p.network.name}"
+        Page.Settings -> "settings"
+    }
+
+    internal fun pageFromTag(tag: String): Page = runCatching {
+        val parts = tag.split(":", limit = 2)
+        when (parts[0]) {
+            "dir" -> Page.Directory(L10n.t(R.string.belka_str_040))
+            "server" -> Page.Server(parts[1].toLong(), "")
+            "members" -> Page.Members(parts[1].toLong(), "")
+            "chat" -> {
+                val p = parts[1].split("|")
+                Page.Chat(VoicePlace(p[0].toLong(), p[1], p[2], p.getOrNull(3)?.toLongOrNull()))
+            }
+            "call" -> Page.Call
+            "pick" -> Page.InstancePick(Network.valueOf(parts[1]))
+            "settings" -> Page.Settings
+            else -> Page.Directory(L10n.t(R.string.belka_str_040))
+        }
+    }.getOrElse { Page.Directory(L10n.t(R.string.belka_str_040)) }
 
     internal fun instanceFor(network: Network): Pair<String, String> {
         val key = network.name.lowercase()
@@ -386,6 +460,7 @@ class NativeActivity : Activity() {
         }
         history.clear()
         show(Page.Directory(L10n.t(R.string.belka_str_040)))
+        pendingRestorePage?.let { restored -> pendingRestorePage = null; show(restored) }
         // Разрешение на уведомления — один раз при входе, а не поверх звонка при ответе.
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED) {
@@ -1217,10 +1292,14 @@ class NativeActivity : Activity() {
             }
             send.isEnabled = false
             val room = active.place.id
+            var sentId = -1L
             request({ api ->
                 val keys = api.get("/conversations/$room/keys") as JSONArray
-                api.post("/conversations/$room/messages", obj("payload" to person.encrypt(room, value, keys)))
+                val sent = api.post("/conversations/$room/messages", obj("payload" to person.encrypt(room, value, keys))) as? JSONObject
+                sentId = sent?.optLong("id") ?: -1L
+                sent
             }, onError = { send.isEnabled = true; toast(it.message) }) {
+                if (sentId > 0) ownDraftCache[sentId] = value
                 if (draft.text.toString() == raw) draft.text.clear()
                 send.isEnabled = true
                 reloadChat()
@@ -1549,7 +1628,7 @@ class NativeActivity : Activity() {
         }.onFailure { toast(L10n.t(R.string.belka_fmt_023, it.message)) }
     }
 
-    internal fun playVoiceMessage(id: Long, messageId: Long, buttonView: Button) {
+    internal fun playVoiceMessage(id: Long, messageId: Long, buttonView: Button, own: Boolean = false) {
         val active = voicePlayer
         if (active != null && voicePlayingId == id) {
             // Пауза/продолжение: плеер мог не подготовиться (prepareAsync) или
@@ -1571,14 +1650,16 @@ class NativeActivity : Activity() {
         }
         val cached = voiceCache[id]
         if (cached != null) {
-            playVoiceBytes(id, messageId, cached, buttonView)
+            playVoiceBytes(id, messageId, cached, buttonView, own)
             return
         }
         request({ it.getBytes("/voice-messages/$id") }, onError = {
-            listenedVoices.add(id)
-            if (buttonView.tag as? Long == id) {
-                buttonView.text = "✓"
-                buttonView.isEnabled = false
+            if (!own) {
+                listenedVoices.add(id)
+                if (buttonView.tag as? Long == id) {
+                    buttonView.text = "✓"
+                    buttonView.isEnabled = false
+                }
             }
             toast(L10n.t(R.string.belka_str_232))
         }) { bytes ->
@@ -1586,11 +1667,11 @@ class NativeActivity : Activity() {
             // Кэш голосовых в RAM не бездонный: держим только последние записи.
             if (voiceCache.size > 12) voiceCache.keys.filter { it != id }.take(voiceCache.size - 12)
                 .forEach { voiceCache.remove(it) }
-            playVoiceBytes(id, messageId, bytes, buttonView)
+            playVoiceBytes(id, messageId, bytes, buttonView, own)
         }
     }
 
-    internal fun playVoiceBytes(id: Long, messageId: Long, bytes: ByteArray, buttonView: Button) {
+    internal fun playVoiceBytes(id: Long, messageId: Long, bytes: ByteArray, buttonView: Button, own: Boolean) {
         stopVoicePlayer()
         val tmp = java.io.File(cacheDir, "voice-play-$id.bin")
         voiceTmpFile = tmp
@@ -1616,14 +1697,20 @@ class NativeActivity : Activity() {
                 runCatching { it.release() }
                 runCatching { tmp.delete() }
                 if (voiceTmpFile === tmp) voiceTmpFile = null
-                voiceCache.remove(id)
-                listenedVoices.add(id)
-                if (buttonView.tag as? Long == id) {
-                    buttonView.text = "✓"
-                    buttonView.isEnabled = false
+                if (own) {
+                    // Отправитель может переслушивать своё голосовое сколько угодно:
+                    // кэш и кнопку не трогаем, /listened не шлём (сервер и так игнорирует).
+                    if (buttonView.tag as? Long == id) buttonView.text = "▶"
+                } else {
+                    voiceCache.remove(id)
+                    listenedVoices.add(id)
+                    if (buttonView.tag as? Long == id) {
+                        buttonView.text = "✓"
+                        buttonView.isEnabled = false
+                    }
+                    // Дослушал до конца: сервер удалит файл, голосовое и само сообщение.
+                    request({ api -> api.post("/voice-messages/$id/listened", obj("message_id" to messageId)) }, onError = {}) { }
                 }
-                // Дослушал до конца: сервер удалит файл, голосовое и само сообщение.
-                request({ api -> api.post("/voice-messages/$id/listened", obj("message_id" to messageId)) }, onError = {}) { }
             }
             player.setOnErrorListener { p, _, _ ->
                 if (voicePlayer === p) {
@@ -1685,10 +1772,15 @@ class NativeActivity : Activity() {
         }
         request({ api ->
             (api.get("/conversations/${active.place.id}/messages") as JSONArray).objects().map { row ->
-                val text = runCatching { person.decrypt(row) }.getOrElse { L10n.t(R.string.belka_fmt_024, it.message.orEmpty()) }
+                val text = runCatching { person.decrypt(row) }.getOrElse { error ->
+                    if (row.optLong("user_id") == person.id)
+                        ownDraftCache[row.optLong("id")] ?: L10n.t(R.string.belka_fmt_024, error.message.orEmpty())
+                    else L10n.t(R.string.belka_fmt_024, error.message.orEmpty())
+                }
                 ChatMessage(
                     userLabel(row), text, row.optLong("created_at"), row.optLong("user_id") == person.id,
                     row.optLong("user_id"), roleColorOf(row), active.place.server, row.optLong("id"),
+                    authorEmoji = row.optString("avatar_emoji"),
                 )
             }
         }, onError = { toast(it.message); refresh() }) { messages ->
@@ -2064,7 +2156,6 @@ class NativeActivity : Activity() {
                     muted -> L10n.t(R.string.belka_str_243)
                     else -> L10n.t(R.string.belka_str_244)
                 }
-                // Онлайн-кругляшок: говорящий подсвечен акцентом (как на сайте).
                 addView(participantTile(
                     userLabel(member), member.optString("avatar_emoji"), state, deafened || muted,
                     roleColors[userId] ?: BelkaStyle.ink, userId,
@@ -2386,7 +2477,14 @@ class NativeActivity : Activity() {
         edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { button ->
             val settings = obj(
                 "url" to field.text.toString().trim(),
-                "links" to obj("sbp" to "", "card" to "", "eur" to "", "usd" to ""),
+                // Раньше здесь писались пустые строки: сохранение сбрасывало
+                // уже настроенные реквизиты (sb/card/eur/usd).
+                "links" to obj(
+                    "sbp" to links.optString("sbp"),
+                    "card" to links.optString("card"),
+                    "eur" to links.optString("eur"),
+                    "usd" to links.optString("usd"),
+                ),
             )
             button.isEnabled = false
             request({ it.post("/donation", settings) }, onError = {
@@ -2671,7 +2769,7 @@ class NativeActivity : Activity() {
             text = value
             textSize = size.toFloat()
             setTextColor(ink)
-            if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            if (bold) setTypeface(Typeface.DEFAULT, Typeface.BOLD)
         }
 
     internal fun TextView.limitLine() {
@@ -2699,7 +2797,7 @@ class NativeActivity : Activity() {
             text = label
             textSize = 14f
             isAllCaps = false
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
             stateListAnimator = null
             val foreground = if (primary) onColor(accent) else BelkaStyle.ink
             setTextColor(ColorStateList(
@@ -2965,7 +3063,8 @@ class NativeActivity : Activity() {
     }
 
     internal inner class MessageBubble : FrameLayout(this@NativeActivity) {
-        private val meta = text("", 12, BelkaStyle.muted).apply { limitLine() }
+        private val meta = text("", 12, BelkaStyle.muted)
+        private val timeView = text("", 11, BelkaStyle.muted)
         private val message = text("", 15).apply {
             setPadding(dp(12), dp(8), dp(12), dp(8))
             setLineSpacing(dp(2).toFloat(), 1f)
@@ -2995,7 +3094,7 @@ class NativeActivity : Activity() {
             addView(voicePlay, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(10) })
             addView(voiceLabel)
         }
-        private val bubble = vertical().apply { addView(meta); addView(message); addView(voiceRow); addView(fileCard) }
+        private val bubble = vertical().apply { addView(meta); addView(timeView); addView(message); addView(voiceRow); addView(fileCard) }
         private val alignment = LayoutParams(-2, -2)
 
         init {
@@ -3016,20 +3115,41 @@ class NativeActivity : Activity() {
             bubble.gravity = edge
             meta.gravity = edge
             meta.setPadding(dp(4), 0, dp(4), dp(3))
-            val time = if (item.timestamp > 0) "  ·  ${clock.format(Date(item.timestamp * 1000))}" else ""
-            val authorText = SpannableStringBuilder(item.author).apply {
+            // Эмодзи возле ника — как на сайте: "<emoji> <username>".
+            val label = listOf(item.authorEmoji.trim(), item.author)
+                .filter(String::isNotBlank).joinToString(" ")
+            meta.text = SpannableStringBuilder(label).apply {
                 setSpan(ForegroundColorSpan(item.authorColor), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
-            val timeText = SpannableStringBuilder(time).apply {
-                setSpan(ForegroundColorSpan(BelkaStyle.muted), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-            meta.text = authorText.append(timeText)
+            // Время отдельной строкой: в general line оно первым обрезалось ellipsis.
+            timeView.text = if (item.timestamp > 0)
+                SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(item.timestamp * 1000)) else ""
+            timeView.visibility = if (item.timestamp > 0) View.VISIBLE else View.GONE
             meta.isClickable = item.userId > 0
             meta.setOnClickListener { if (item.userId > 0) openProfile(item.userId, item.serverId) }
             message.text = item.body
-            // Долгое нажатие в любом месте пузыря (включая кнопки внутри):
-            // удаление сообщения с сервера с подтверждением.
-            val onLongMessage: (View) -> Boolean = { confirmDeleteMessage(item) }
+            // Долгое нажатие: копировать текст (любого сообщения), удалить — своё/админ.
+            val onLongMessage: (View) -> Boolean = { _ ->
+                val actions = mutableListOf<Pair<String, () -> Unit>>()
+                val body = item.body.trim()
+                if (!body.startsWith("{\"belka-voice\"") && !body.startsWith("📎")) {
+                    actions += L10n.t(R.string.belka_str_copy) to {
+                        val cm = getSystemService(ClipboardManager::class.java)
+                        cm?.setPrimaryClip(ClipData.newPlainText("Belka", item.body))
+                        toast(L10n.t(R.string.belka_str_copied))
+                    }
+                }
+                if (item.id > 0 && (item.own || isAdmin)) {
+                    actions += L10n.t(R.string.belka_str_215) to { confirmDeleteMessage(item) }
+                }
+                if (actions.isNotEmpty()) {
+                    AlertDialog.Builder(this@NativeActivity)
+                        .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
+                        .setNegativeButton(L10n.t(R.string.belka_str_051), null)
+                        .show()
+                }
+                true
+            }
             bubble.setOnLongClickListener(onLongMessage)
             setOnLongClickListener(onLongMessage)
             message.setOnLongClickListener(onLongMessage)
@@ -3047,14 +3167,14 @@ class NativeActivity : Activity() {
                 message.visibility = View.GONE
                 fileCard.visibility = View.GONE
                 voiceRow.visibility = View.VISIBLE
-                val played = listenedVoices.contains(voiceId) && !voiceCache.containsKey(voiceId)
+                val played = !item.own && listenedVoices.contains(voiceId) && !voiceCache.containsKey(voiceId)
                 voiceLabel.text = fmtVoiceDur(voiceDur) + if (played) L10n.t(R.string.belka_str_369) else ""
                 voicePlay.text = if (played) "✓" else "▶"
                 voicePlay.isEnabled = !played
                 // Tag = id голосового: колбэки плеера сверяются с ним, чтобы не
                 // трогать кнопку, которую ListView уже переиспользовал под другое сообщение.
                 voicePlay.tag = voiceId
-                voicePlay.setOnClickListener { playVoiceMessage(voiceId, item.id, voicePlay) }
+                voicePlay.setOnClickListener { playVoiceMessage(voiceId, item.id, voicePlay, item.own) }
                 if (played) {
                     // дальше card-логика ниже не нужна для голосовых
                     message.background = shape(
@@ -3103,11 +3223,6 @@ class NativeActivity : Activity() {
             addView(text(name, 15, ink, bold = true).apply { limitLine() })
             addView(text(state, 12, if (muted) BelkaStyle.danger else BelkaStyle.muted).apply { limitLine() })
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        // Индикатор онлайна/говорения справа, как кругляшки на сайте.
-        addView(View(this@NativeActivity).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(10), dp(10))
-            background = shape(if (speaking) accent else BelkaStyle.muted, 5)
-        })
     }
 
     /**
@@ -3214,7 +3329,10 @@ class NativeActivity : Activity() {
             .setNegativeButton(L10n.t(R.string.belka_str_051), null).show()
     }
     internal fun toast(value: String?) {
-        if (!value.isNullOrBlank()) Toast.makeText(this, value.take(300), Toast.LENGTH_LONG).show()
+        val text = value?.takeIf(String::isNotBlank) ?: return
+        val safe = if (text.codePointCount(0, text.length) > 300)
+            text.substring(0, text.offsetByCodePoints(0, 300)) else text
+        Toast.makeText(this, safe, Toast.LENGTH_SHORT).show()
     }
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)

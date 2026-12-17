@@ -23,12 +23,26 @@ internal data class VoicePlace(val id: Long, val name: String, val kind: String,
 
 internal class Calls(
     private val context: Context, private val network: Connection, private val identity: Identity,
-    private val worker: ExecutorService, private val update: (String, JSONObject) -> Unit,
+    private val worker: ExecutorService, update: (String, JSONObject) -> Unit,
     // Кадры видео идут отдельным колбэком с сырыми байтами: раньше каждый кадр
     // гонялся через Base64-строку и JSONObject (лишние аллокации на 10+ fps).
-    private val videoFrame: (Long, Int, ByteArray) -> Unit = { _, _, _ -> },
+    videoFrame: (Long, Int, ByteArray) -> Unit = { _, _, _ -> },
     private val rtcConfig: JSONObject = JSONObject(),
 ) : Closeable {
+    // Activity пересоздаётся при возврате из многозадачности: старый Calls
+    // переживает вместе с соединением, но колбэки должны указывать на новую
+    // Activity, иначе события и кадры уходят в мёртвый объект.
+    private var update: (String, JSONObject) -> Unit = update
+    private var videoFrame: (Long, Int, ByteArray) -> Unit = videoFrame
+
+    internal fun rebind(
+        newUpdate: (String, JSONObject) -> Unit,
+        newFrame: (Long, Int, ByteArray) -> Unit,
+    ) {
+        update = newUpdate
+        videoFrame = newFrame
+    }
+
     @Volatile private var rtc: RtcAudio? = null
     private val main = Handler(Looper.getMainLooper())
     private val manager = context.getSystemService(AudioManager::class.java)
