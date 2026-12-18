@@ -115,38 +115,6 @@ import org.json.JSONObject
 
         val appearance = settingsCard(groups, L10n.t(R.string.belka_str_264))
         appearance.addView(text(L10n.t(R.string.belka_str_265), 15))
-        val swatches = listOf(L10n.t(R.string.belka_str_266) to Color.WHITE, L10n.t(R.string.belka_str_267) to 0xffc7d2fe.toInt(),
-            L10n.t(R.string.belka_str_268) to 0xff7dd3fc.toInt(), L10n.t(R.string.belka_str_269) to 0xff86efac.toInt(),
-            L10n.t(R.string.belka_str_270) to 0xfffcd34d.toInt(), L10n.t(R.string.belka_str_271) to 0xffffb4a2.toInt(),
-            L10n.t(R.string.belka_str_272) to 0xfff9a8d4.toInt(), L10n.t(R.string.belka_str_273) to 0xffc4b5fd.toInt(),
-            L10n.t(R.string.belka_accent_red) to 0xfffca5a5.toInt(),
-            L10n.t(R.string.belka_accent_teal) to 0xff5eead4.toInt(),
-            L10n.t(R.string.belka_accent_lime) to 0xffbef264.toInt(),
-            L10n.t(R.string.belka_accent_orange) to 0xffffb000.toInt())
-        for (pair in swatches.chunked(4)) {
-            val colors = horizontal()
-            for ((label, color) in pair) {
-                val holder = FrameLayout(this).apply {
-                    contentDescription = L10n.t(R.string.belka_fmt_058, label)
-                    isSelected = accent == color
-                    isFocusable = true
-                    setOnClickListener {
-                        val y = scroll.scrollY
-                        accent = color
-                        prefs.edit().putInt("accent", accent).apply()
-                        settingsPage()
-                        settingsScroll?.let { updated -> updated.post { updated.scrollTo(0, y) } }
-                    }
-                }
-                val swatch = text(if (accent == color) "✓" else "", 17, onColor(color), bold = true).apply {
-                    gravity = Gravity.CENTER
-                    background = shape(color, 12, if (accent == color) BelkaStyle.ink else BelkaStyle.outline)
-                }
-                holder.addView(swatch, FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER))
-                colors.addView(holder, LinearLayout.LayoutParams(0, dp(52), 1f))
-            }
-            appearance.addView(colors)
-        }
         // Фон интерфейса: тёмные палитры разных оттенков.
         appearance.addView(text(L10n.t(R.string.belka_str_bg_theme), 15).apply { setPadding(0, dp(2), 0, dp(2)) })
         val themes = listOf(
@@ -179,7 +147,7 @@ import org.json.JSONObject
                     }
                     // Яркое кольцо вокруг выбранной темы, а не тусклый серый фон.
                     foreground = shape(android.graphics.Color.TRANSPARENT, 12,
-                        if (selected) BelkaStyle.brighter(accent, .25f) else android.graphics.Color.TRANSPARENT)
+                        if (selected) BelkaStyle.brighter(accent, .16f) else android.graphics.Color.TRANSPARENT)
                 }
                 val sample = text(if (selected) "✓" else "", 15, bold = true).apply {
                     gravity = Gravity.CENTER

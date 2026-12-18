@@ -177,7 +177,10 @@ class NativeActivity : Activity() {
     internal var replyBannerContainer: View? = null
     internal var loadingOlderMessages = false
     internal var settingsScroll: ScrollView? = null
-    internal var accent = Color.WHITE
+    // Акцент живёт внутри темы — отдельного выбора цвета больше нет.
+    internal var accent: Int
+        get() = BelkaStyle.accent
+        set(value) { BelkaStyle.accent = value }
     // Resolve localized labels only when used: Activity fields are initialized
     // before L10n.app is assigned, which previously produced empty labels.
     internal fun permissionDefs() = listOf(
@@ -225,7 +228,6 @@ class NativeActivity : Activity() {
         myDisplayName = prefs.getString("myDisplayName", "").orEmpty()
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
-        accent = prefs.getInt("accent", Color.WHITE)
         BelkaStyle.applyTheme(prefs.getInt("theme", 0))
         window.statusBarColor = BelkaStyle.background
         window.navigationBarColor = BelkaStyle.background
@@ -1020,7 +1022,7 @@ class NativeActivity : Activity() {
     }
 
     internal fun editRoleDialog(server: Page.Server, role: JSONObject?, done: () -> Unit) {
-        val content = vertical().apply { setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        val content = vertical().apply { setPadding(dp(18), dp(12), dp(18), dp(12)) }
         content.addView(sectionLabel(L10n.t(R.string.belka_str_132)))
         val name = input(L10n.t(R.string.belka_str_133)).apply { setText(role?.optString("name") ?: ""); setSingleLine() }
         content.addView(name)
@@ -2860,7 +2862,7 @@ class NativeActivity : Activity() {
     internal fun patchNotes() {
         request({ (it.get("/patch-notes") as JSONArray).objects() }, onError = { toast(it.message) }) { notes ->
             if (notes.isEmpty() && !isAdmin) { toast(L10n.t(R.string.belka_str_295)); return@request }
-            val content = vertical().apply { setPadding(dp(18), dp(6), dp(18), dp(10)) }
+            val content = vertical().apply { setPadding(dp(18), dp(12), dp(18), dp(12)) }
             if (isAdmin) {
                 fullWidth(content, button(L10n.t(R.string.belka_str_296)) { createPatchNote() })
                 content.addView(divider().apply { setPadding(0, dp(8), 0, 0) })
@@ -2894,7 +2896,7 @@ class NativeActivity : Activity() {
             minLines = 6
         }
         val form = vertical().apply {
-            setPadding(dp(18), dp(8), dp(18), dp(4))
+            setPadding(dp(18), dp(12), dp(18), dp(8))
             addView(text(L10n.t(R.string.belka_str_302), 12, BelkaStyle.muted))
             addView(version)
             addView(text(L10n.t(R.string.belka_str_300), 12, BelkaStyle.muted).apply { setPadding(0, dp(8), 0, 0) })
@@ -3482,7 +3484,7 @@ class NativeActivity : Activity() {
                 arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
                 intArrayOf(BelkaStyle.mix(foreground, if (primary) accent else BelkaStyle.raised, .45f), foreground),
             ))
-            background = if (primary) touch(BelkaStyle.brighter(accent), BelkaStyle.RADIUS)
+            background = if (primary) touch(BelkaStyle.mix(accent, BelkaStyle.raised, .14f), BelkaStyle.RADIUS)
                 else touch(BelkaStyle.brighter(BelkaStyle.raised, .35f), BelkaStyle.RADIUS, BelkaStyle.outline)
             icon?.let { setCompoundDrawablesRelative(it.drawable(foreground, dp(18)), null, null, null) }
             compoundDrawablePadding = dp(8)
@@ -3511,7 +3513,7 @@ class NativeActivity : Activity() {
         }
 
     internal fun fullWidth(container: LinearLayout, view: View) {
-        container.addView(view, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        container.addView(view, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
     }
 
     internal fun card() = vertical().apply {
@@ -3787,7 +3789,7 @@ class NativeActivity : Activity() {
         }
         private val timeView = text("", 9, BelkaStyle.muted).apply {
             gravity = Gravity.END
-            setPadding(dp(12), dp(0), dp(12), dp(4))
+            setPadding(dp(12), dp(4), dp(12), dp(4))
         }
         private val message = text("", 15).apply {
             setPadding(dp(12), dp(8), dp(12), dp(8))
@@ -3830,7 +3832,7 @@ class NativeActivity : Activity() {
         }
         private val reactionRow = horizontal().apply {
             visibility = View.GONE
-            setPadding(dp(6), dp(2), dp(6), dp(2))
+            setPadding(dp(9), dp(8), dp(9), dp(4))
         }
         private val content = vertical().apply {
             addView(replyQuote); addView(message); addView(inviteButton)
@@ -3844,7 +3846,10 @@ class NativeActivity : Activity() {
 
         init {
             setPadding(0, dp(5), 0, dp(5))
-            bubble.addView(authorAvatar, 0, LinearLayout.LayoutParams(dp(26), dp(26)).apply { gravity = Gravity.CENTER_VERTICAL })
+            bubble.addView(authorAvatar, 0, LinearLayout.LayoutParams(dp(26), dp(26)).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                marginEnd = dp(8)
+            })
             addView(bubble, alignment)
         }
 
@@ -3857,12 +3862,17 @@ class NativeActivity : Activity() {
 
         fun bind(item: ChatMessage, position: Int) {
             val edge = if (item.own) Gravity.END else Gravity.START
+            // Жёсткие углы «съедают» часть зазора — добавляем пару dp.
+            val squareGap = if (prefs.getBoolean("squareGeometry", false)) dp(2) else 0
             alignment.gravity = edge
             // Аватарка центрируется по вертикали бабла, а не прилипает к краю.
             bubble.gravity = edge or Gravity.CENTER_VERTICAL
             // Порядок: у своих — бабл слева, аватарка справа; у чужих — наоборот.
             bubble.removeAllViews()
-            val avatarParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply { gravity = Gravity.CENTER_VERTICAL }
+            val avatarParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                if (item.own) marginStart = dp(8) + squareGap else marginEnd = dp(8) + squareGap
+            }
             if (item.own) { bubble.addView(content); bubble.addView(authorAvatar, avatarParams) }
             else { bubble.addView(authorAvatar, avatarParams); bubble.addView(content) }
             val previous = if (position > 0) messageAdapter?.getItem(position - 1) else null
@@ -3968,6 +3978,7 @@ class NativeActivity : Activity() {
             fileOpen.setOnLongClickListener(onLongMessage)
             fileDownload.setOnLongClickListener(onLongMessage)
             reactionRow.removeAllViews()
+            reactionRow.setPadding(dp(9) + squareGap, dp(8) + squareGap, dp(9) + squareGap, dp(4))
             if (item.reactions.isNotEmpty()) {
                 reactionRow.visibility = View.VISIBLE
                 item.reactions.forEach { reaction ->
@@ -3979,7 +3990,7 @@ class NativeActivity : Activity() {
                         ) }) { reloadChat() }
                     }
                     reactionRow.addView(chip, LinearLayout.LayoutParams(-2, dp(34)).apply {
-                        setMargins(dp(2), 0, dp(2), 0)
+                        setMargins(dp(3), 0, dp(3), 0)
                     })
                 }
             } else reactionRow.visibility = View.GONE
