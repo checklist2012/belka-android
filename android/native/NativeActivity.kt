@@ -154,7 +154,7 @@ class NativeActivity : Activity() {
     internal var replyTarget: ChatMessage? = null
     internal var replyBannerView: TextView? = null
     internal var replyBannerContainer: View? = null
-    internal var olderMessagesButton: View? = null
+    internal var loadingOlderMessages = false
     internal var settingsScroll: ScrollView? = null
     internal var accent = Color.WHITE
     internal val clock by lazy { android.text.format.DateFormat.getTimeFormat(this) }
@@ -656,7 +656,7 @@ class NativeActivity : Activity() {
         when (active.type) {
             L10n.t(R.string.belka_str_040) -> {
                 tools.addView(button(L10n.t(R.string.belka_str_071), icon = BelkaIcon.ADD) { prompt(L10n.t(R.string.belka_str_072), ::startDm) })
-                tools.addView(button(L10n.t(R.string.belka_str_199), icon = BelkaIcon.FRIENDS) { friendRequests() })
+                roomInvitesWidget(tools)
                 tools.addView(button(L10n.t(R.string.belka_str_073), icon = BelkaIcon.FRIENDS) {
                     prompt(L10n.t(R.string.belka_str_074)) { name ->
                         request({ it.post("/rooms", obj("name" to name)) as JSONObject }) { room ->
@@ -666,11 +666,20 @@ class NativeActivity : Activity() {
                 })
                 request({ (it.get("/conversations") as JSONArray).objects() }) { rows ->
                     if (page == active) rows(list, rows.map {
-                        DirectoryRow(it.optString("name", L10n.t(R.string.belka_str_004)), when (it.optString("kind")) {
-                            "dm" -> L10n.t(R.string.belka_str_075)
-                            "group" -> L10n.t(R.string.belka_str_076)
-                            else -> L10n.t(R.string.belka_str_077)
-                        }, BelkaIcon.CHAT)
+                        val group = it.optString("kind") == "group"
+                        val participants = it.optJSONArray("participants")
+                        val names = if (participants == null) "" else
+                            (0 until participants.length()).mapNotNull { i ->
+                                participants.optString(i).takeIf(String::isNotBlank)
+                            }.joinToString(" · ")
+                        DirectoryRow(
+                            it.optString("name", L10n.t(R.string.belka_str_004)),
+                            when (it.optString("kind")) {
+                                "dm" -> L10n.t(R.string.belka_str_075)
+                                "group" -> L10n.t(R.string.belka_str_076) +
+                                    if (names.isNotBlank()) "\n$names" else ""
+                                else -> L10n.t(R.string.belka_str_077)
+                            }, BelkaIcon.CHAT)
                     }, L10n.t(R.string.belka_str_078)) { index ->
                         val row = rows[index]
                         show(Page.Chat(VoicePlace(row.getLong("id"), row.optString("name", L10n.t(R.string.belka_str_004)), row.getString("kind"))), true)
@@ -691,7 +700,7 @@ class NativeActivity : Activity() {
                 tools.addView(button(L10n.t(R.string.belka_str_083), icon = BelkaIcon.ADD) { prompt(L10n.t(R.string.belka_str_084)) { username ->
                     request({ it.post("/friends/requests", obj("username" to username)) }) { toast(L10n.t(R.string.belka_str_085)) }
                 } })
-                tools.addView(button(L10n.t(R.string.belka_str_086), icon = BelkaIcon.FRIENDS, action = ::friendRequests))
+                friendRequestsWidget(tools)
                 val searchRow = horizontal().apply { setPadding(0, dp(8), 0, 0) }
                 val query = input(L10n.t(R.string.belka_str_087))
                 searchRow.addView(query, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
@@ -803,14 +812,6 @@ class NativeActivity : Activity() {
             tools.addView(button(L10n.t(R.string.belka_str_104), icon = BelkaIcon.FRIENDS) { show(Page.Members(active.id, active.name), true) })
             tools.addView(button(L10n.t(R.string.belka_str_105), icon = BelkaIcon.SETTINGS) { rolesDialog(active, roles, perms, myRank) })
             if (perms.optBoolean("invite")) tools.addView(button(L10n.t(R.string.belka_str_106), icon = BelkaIcon.ADD) { createInvite(active) })
-            if (ownerId == identity?.id) tools.addView(button(L10n.t(R.string.belka_str_delete_server), icon = BelkaIcon.SETTINGS) {
-                confirmDialog(L10n.t(R.string.belka_str_delete_server), L10n.t(R.string.belka_fmt_server_delete, active.name)) {
-                    request({ it.delete("/servers/${active.id}") }) {
-                        toast(L10n.t(R.string.belka_str_113))
-                        show(Page.Directory(L10n.t(R.string.belka_str_094)))
-                    }
-                }
-            }.apply { setTextColor(BelkaStyle.danger) })
             if (perms.optBoolean("manage_channels")) tools.addView(button(L10n.t(R.string.belka_str_107), icon = BelkaIcon.HASH) {
                 createChannelPrompt(active) { show(active) }
             })
@@ -922,11 +923,8 @@ class NativeActivity : Activity() {
     internal fun rolesDialog(server: Page.Server, roles: List<JSONObject>, perms: JSONObject, myRank: Int) {
         val canEdit = perms.optBoolean("manage_roles") && myRank > 0
         val items = roles.map { role ->
-            buildString {
-                append(role.optString("name"))
-                if (role.optInt("rank") >= 1000) append(L10n.t(R.string.belka_str_128))
-                append(L10n.t(R.string.belka_str_129)).append(role.optInt("rank"))
-            }
+            role.optString("name") +
+                if (role.optInt("rank") >= 1000) L10n.t(R.string.belka_str_128) else ""
         }.toTypedArray()
         val builder = AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_fmt_010, server.name)).setItems(items) { dialog, index ->
             val role = roles[index]
@@ -968,11 +966,6 @@ class NativeActivity : Activity() {
             swatches.addView(dot, LinearLayout.LayoutParams(dp(34), dp(34)).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) })
         }
         content.addView(swatches)
-        content.addView(sectionLabel(L10n.t(R.string.belka_str_137)).apply { setPadding(0, dp(8), 0, dp(4)) })
-        val rank = input(L10n.t(R.string.belka_str_137), InputType.TYPE_CLASS_NUMBER).apply {
-            setText((if ((role?.optInt("rank") ?: 1) >= 1000) 1 else role?.optInt("rank") ?: 1).toString()); setSingleLine()
-        }
-        content.addView(rank)
         content.addView(sectionLabel(L10n.t(R.string.belka_str_138)).apply { setPadding(0, dp(8), 0, dp(4)) })
         val boxes = linkedMapOf<String, CheckBox>()
         val existing = role?.optJSONObject("permissions") ?: JSONObject()
@@ -1003,7 +996,9 @@ class NativeActivity : Activity() {
             val body = obj(
                 "name" to roleName,
                 "color" to color.text.toString().trim(),
-                "rank" to (rank.text.toString().toIntOrNull() ?: 0),
+                // Rank is an internal permission-hierarchy field, not a user-facing
+                // setting. Keep an existing rank; give new roles the default level.
+                "rank" to (role?.optInt("rank")?.takeIf { it in 0..99 } ?: 1),
                 "permissions" to permissions,
             )
             request({
@@ -1209,6 +1204,27 @@ class NativeActivity : Activity() {
                     toast(L10n.t(R.string.belka_str_085)); dialog?.dismiss()
                 }
             })
+            val blockedByMe = profile.optBoolean("blocked_by_me")
+            fullWidth(content, button(L10n.t(
+                if (blockedByMe) R.string.belka_str_376 else R.string.belka_str_375,
+            )) {
+                if (blockedByMe) {
+                    confirmDialog(L10n.t(R.string.belka_str_376), username) {
+                        request({ it.delete("/users/$userId/block") }) {
+                            dialog?.dismiss(); show(page)
+                        }
+                    }
+                } else {
+                    confirmDialog(
+                        L10n.t(R.string.belka_str_375),
+                        L10n.t(R.string.belka_fmt_377, username),
+                    ) {
+                        request({ it.post("/users/$userId/block") }) {
+                            dialog?.dismiss(); show(page)
+                        }
+                    }
+                }
+            }.apply { setTextColor(BelkaStyle.danger) })
 
             if (serverId != null && ctx != null) {
                 val perms = ctx.optJSONObject("perms") ?: JSONObject()
@@ -1293,65 +1309,45 @@ class NativeActivity : Activity() {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { dialog.dismiss(); action() }
     }
 
-    internal fun friendRequests() {
-        request({ api ->
-            Pair(
-                (api.get("/friends/requests") as JSONArray).objects(),
-                (api.get("/room-invites") as JSONArray).objects(),
-            )
-        }) { result ->
-            val invites = result.first
-            val roomInvites = result.second
-            if (invites.isEmpty() && roomInvites.isEmpty()) { toast(L10n.t(R.string.belka_str_198)); return@request }
-            val list = vertical().apply { setPadding(dp(16), dp(8), dp(16), dp(8)) }
-            val scroll = ScrollView(this).apply { addView(list) }
-            lateinit var dialog: AlertDialog
-            dialog = AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_str_199))
-                .setView(scroll).setNegativeButton(L10n.t(R.string.belka_str_121), null).create()
-            roomInvites.forEach { invite ->
-                val card = vertical().apply {
-                    setPadding(dp(10), dp(10), dp(10), dp(10))
-                    background = shape(BelkaStyle.surface, 14, BelkaStyle.outline)
-                    addView(text(L10n.t(R.string.belka_fmt_room_invite, invite.optString("inviter_name"), invite.optString("conversation_name")), 15, bold = true))
-                    val actions = horizontal().apply { setPadding(0, dp(8), 0, 0) }
-                    fun resolve(accept: Boolean) {
-                        val suffix = if (accept) "accept" else "decline"
-                        request({ it.post("/room-invites/${invite.getLong("id")}/$suffix") }) {
-                            list.removeView(this@apply)
-                            if (list.childCount == 0) dialog.dismiss()
-                            if (accept) {
-                                val roomId = invite.optLong("conversation_id")
-                                show(Page.Chat(VoicePlace(roomId, invite.optString("conversation_name"), "group")))
-                            }
-                        }
-                    }
-                    actions.addView(button(L10n.t(R.string.belka_str_200)) { resolve(true) },
-                        LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
-                    actions.addView(button(L10n.t(R.string.belka_str_201)) { resolve(false) },
-                        LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
-                    addView(actions)
-                }
-                list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+    private fun requestWidget(parent: LinearLayout, title: String): LinearLayout =
+        vertical().apply {
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = shape(BelkaStyle.surface, 14, BelkaStyle.outline)
+            addView(text(title, 15, bold = true).apply {
+                setPadding(dp(2), 0, 0, dp(8))
+            })
+            parent.addView(this, 0, LinearLayout.LayoutParams(-1, -2).apply {
+                setMargins(0, dp(6), 0, dp(6))
+            })
+        }
+
+    private fun removeEmptyRequestWidget(parent: LinearLayout, widget: LinearLayout) {
+        if (widget.childCount <= 1) parent.removeView(widget)
+    }
+
+    internal fun friendRequestsWidget(parent: LinearLayout) {
+        val widget = requestWidget(parent, L10n.t(R.string.belka_str_199))
+        request({ (it.get("/friends/requests") as JSONArray).objects() }) { invites ->
+            if (invites.isEmpty()) {
+                parent.removeView(widget)
+                return@request
             }
             invites.forEach { invite ->
-                lateinit var card: LinearLayout
-                card = vertical().apply {
-                    setPadding(dp(10), dp(10), dp(10), dp(10))
-                    background = shape(BelkaStyle.surface, 14, BelkaStyle.outline)
+                val card = vertical().apply {
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    background = shape(BelkaStyle.raised, 12, BelkaStyle.outline)
                     val identityRow = horizontal()
                     identityRow.addView(avatar(invite.optString("username"), invite.optString("avatar_emoji"), BelkaIcon.FRIENDS, 40))
                     identityRow.addView(text(invite.optString("username"), 16, bold = true).apply {
                         setPadding(dp(10), dp(6), 0, 0)
                     })
                     addView(identityRow)
-                    val actions = horizontal().apply { setPadding(0, dp(8), 0, 0) }
+                    val actions = horizontal().apply { setPadding(0, dp(6), 0, 0) }
                     fun resolve(accept: Boolean) {
-                        request({ api ->
-                            val suffix = if (accept) "accept" else "decline"
-                            api.post("/friends/requests/${invite.getLong("id")}/$suffix")
-                        }) {
-                            list.removeView(card)
-                            if (list.childCount == 0) dialog.dismiss()
+                        val suffix = if (accept) "accept" else "decline"
+                        request({ it.post("/friends/requests/${invite.getLong("id")}/$suffix") }) {
+                            widget.removeView(this)
+                            removeEmptyRequestWidget(parent, widget)
                             show(page)
                         }
                     }
@@ -1361,9 +1357,50 @@ class NativeActivity : Activity() {
                         LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
                     addView(actions)
                 }
-                list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                widget.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = dp(6)
+                })
             }
-            dialog.show()
+        }
+    }
+
+    internal fun roomInvitesWidget(parent: LinearLayout) {
+        val widget = requestWidget(parent, L10n.t(R.string.belka_str_room_invites))
+        request({ (it.get("/room-invites") as JSONArray).objects() }) { invites ->
+            if (invites.isEmpty()) {
+                parent.removeView(widget)
+                return@request
+            }
+            invites.forEach { invite ->
+                val card = vertical().apply {
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    background = shape(BelkaStyle.raised, 12, BelkaStyle.outline)
+                    addView(text(
+                        L10n.t(R.string.belka_fmt_room_invite, invite.optString("inviter_name"), invite.optString("conversation_name")),
+                        14, bold = true,
+                    ))
+                    val actions = horizontal().apply { setPadding(0, dp(6), 0, 0) }
+                    fun resolve(accept: Boolean) {
+                        val suffix = if (accept) "accept" else "decline"
+                        request({ it.post("/room-invites/${invite.getLong("id")}/$suffix") }) {
+                            widget.removeView(this)
+                            removeEmptyRequestWidget(parent, widget)
+                            if (accept) {
+                                val roomId = invite.optLong("conversation_id")
+                                show(Page.Chat(VoicePlace(roomId, invite.optString("conversation_name"), "group")), true)
+                            }
+                        }
+                    }
+                    actions.addView(button(L10n.t(R.string.belka_str_200)) { resolve(true) },
+                        LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
+                    actions.addView(button(L10n.t(R.string.belka_str_201)) { resolve(false) },
+                        LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
+                    addView(actions)
+                }
+                widget.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = dp(6)
+                })
+            }
         }
     }
 
@@ -1391,6 +1428,15 @@ class NativeActivity : Activity() {
                 }
             }
         })
+        if (active.place.kind == "dm") top.addView(iconButton(
+            BelkaIcon.FRIENDS, L10n.t(R.string.belka_str_378),
+        ) {
+            request({ (it.get("/conversations/${active.place.id}/members") as JSONArray).objects() }) { members ->
+                members.firstOrNull { it.optLong("user_id") != identity?.id }?.let {
+                    openProfile(it.optLong("user_id"))
+                }
+            }
+        })
         if (active.place.kind in listOf("dm", "group")) top.addView(iconButton(BelkaIcon.PHONE, L10n.t(R.string.belka_str_205)) {
             val client = calls ?: return@iconButton
             if (client.place?.id == active.place.id) show(Page.Call, true)
@@ -1406,16 +1452,23 @@ class NativeActivity : Activity() {
             transcriptMode = ListView.TRANSCRIPT_MODE_NORMAL
             selector = ColorDrawable(Color.TRANSPARENT)
         }
-        val older = button(L10n.t(R.string.belka_str_load_older)) { loadOlderChat() }
-        older.visibility = View.GONE
-        olderMessagesButton = older
-        content.addView(older, content.indexOfChild(list))
         val adapter = object : ArrayAdapter<ChatMessage>(this, android.R.layout.simple_list_item_1) {
             override fun isEnabled(position: Int) = false
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
                 ((convertView as? MessageBubble) ?: MessageBubble()).apply { bind(requireNotNull(getItem(position))) }
         }
         list.adapter = adapter
+        list.setOnScrollListener(object : android.widget.AbsListView.OnScrollListener {
+            override fun onScrollStateChanged(view: android.widget.AbsListView?, scrollState: Int) = Unit
+            override fun onScroll(
+                view: android.widget.AbsListView?, firstVisibleItem: Int,
+                visibleItemCount: Int, totalItemCount: Int,
+            ) {
+                if (firstVisibleItem <= 2 && hasMoreChatMessages && !loadingOlderMessages) {
+                    loadOlderChat()
+                }
+            }
+        })
         messageView = list
         messageAdapter = adapter
         hasMoreChatMessages = true
@@ -1948,8 +2001,9 @@ class NativeActivity : Activity() {
         val firstId = (0 until adapter.count).asSequence()
             .mapNotNull { adapter.getItem(it)?.id?.takeIf { id -> id > 0 } }
             .minOrNull() ?: return
-        if (!hasMoreChatMessages) return
-        olderMessagesButton?.isEnabled = false
+        if (!hasMoreChatMessages || loadingOlderMessages) return
+        loadingOlderMessages = true
+        val firstChildTop = messageView?.getChildAt(0)?.top ?: 0
         request({ api ->
             (api.get("/conversations/${active.place.id}/messages?before=$firstId") as JSONArray).objects().map { row ->
                 val decrypted = runCatching { person.decrypt(row) }.getOrElse { error ->
@@ -1965,9 +2019,10 @@ class NativeActivity : Activity() {
                 )
             }
         }, onError = {
-            olderMessagesButton?.isEnabled = true
+            loadingOlderMessages = false
             toast(it.message)
         }) { older ->
+            loadingOlderMessages = false
             if (page == active && messageAdapter === adapter) {
                 val firstVisible = messageView?.firstVisiblePosition ?: 0
                 val knownIds = (0 until adapter.count).mapNotNull { adapter.getItem(it)?.id }.toHashSet()
@@ -1976,11 +2031,7 @@ class NativeActivity : Activity() {
                 for (message in fresh.asReversed()) adapter.insert(message, 0)
                 adapter.notifyDataSetChanged()
                 hasMoreChatMessages = older.size >= 100
-                olderMessagesButton?.apply {
-                    visibility = if (hasMoreChatMessages) View.VISIBLE else View.GONE
-                    isEnabled = true
-                }
-                if (fresh.isNotEmpty()) messageView?.setSelection(firstVisible + fresh.size)
+                if (fresh.isNotEmpty()) messageView?.setSelectionFromTop(firstVisible + fresh.size, firstChildTop)
             }
         }
     }
@@ -2030,7 +2081,7 @@ class NativeActivity : Activity() {
                 adapter.addAll(messages)
                 adapter.notifyDataSetChanged()
                 hasMoreChatMessages = messages.size >= 100
-                olderMessagesButton?.visibility = if (hasMoreChatMessages) View.VISIBLE else View.GONE
+                loadingOlderMessages = false
                 if (bottom && messages.isNotEmpty()) list?.setSelection(messages.lastIndex)
             }
             refresh()
@@ -2938,6 +2989,13 @@ class NativeActivity : Activity() {
     }
 
     internal fun sharePickedFile(uri: Uri) {
+        confirmDialog(
+            L10n.t(R.string.belka_str_373),
+            L10n.t(R.string.belka_str_374),
+        ) { sharePickedFileAfterWarning(uri) }
+    }
+
+    private fun sharePickedFileAfterWarning(uri: Uri) {
         val active = page as? Page.Chat ?: return
         val person = identity ?: return
         var displayName = L10n.t(R.string.belka_str_358)
@@ -3031,6 +3089,7 @@ class NativeActivity : Activity() {
             pendingCamera = false
             refreshCallControls()
         }
+        if (code == 13) calls?.refreshAudioRoute()
     }
 
     internal fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
@@ -3422,11 +3481,13 @@ class NativeActivity : Activity() {
             val grouped = previous != null && previous.userId == item.userId &&
                 previous.timestamp > 0 && item.timestamp > 0 &&
                 previous.timestamp / 60 == item.timestamp / 60
-            meta.visibility = if (grouped) View.GONE else View.VISIBLE
-            // Время отдельной строкой: в general line оно первым обрезалось ellipsis.
+            meta.visibility = View.VISIBLE
+            // Metadata stays visible for every message; same-author messages
+            // are visually grouped only by tighter spacing.
             timeView.text = if (item.timestamp > 0)
-                SimpleDateFormat("HH:mm · dd/MM/yyyy", Locale.getDefault()).format(Date(item.timestamp * 1000)) else ""
+                SimpleDateFormat("HH:mm · dd.MM.yyyy", Locale.getDefault()).format(Date(item.timestamp * 1000)) else ""
             timeView.visibility = if (item.timestamp > 0) View.VISIBLE else View.GONE
+            setPadding(0, if (grouped) dp(1) else dp(5), 0, dp(1))
             replyQuote.text = item.replyPreview.orEmpty()
             replyQuote.visibility = if (item.replyPreview == null) View.GONE else View.VISIBLE
             meta.isClickable = item.userId > 0

@@ -289,6 +289,12 @@ internal class Calls(
             manager.mode = AudioManager.MODE_IN_COMMUNICATION
             manager.registerAudioDeviceCallback(routeWatcher, main)
             watchingRoutes = true
+            if (android.os.Build.VERSION.SDK_INT >= 31 &&
+                context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                context is android.app.Activity
+            ) {
+                context.requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 13)
+            }
             applyAudioRoute()
             audio = VoiceAudio(::sendAudio, { main.post { update("audio_error", obj()) } }, onSpeaking = { speaking ->
                 val room = place?.id
@@ -336,15 +342,18 @@ internal class Calls(
     @Suppress("DEPRECATION")
     private fun applyAudioRoute() {
         if (android.os.Build.VERSION.SDK_INT >= 31) {
-            val devices = manager.availableCommunicationDevices
-            val bluetooth = devices.firstOrNull {
-                it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-                    it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET
+            runCatching {
+                val devices = manager.availableCommunicationDevices
+                val bluetooth = devices.firstOrNull {
+                    it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                        it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET
+                }
+                val speaker = devices.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+                val earpiece = devices.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
+                // A connected headset takes priority; otherwise respect speaker/earpiece choice.
+                val selected = bluetooth ?: if (loudspeaker) speaker else earpiece
+                if (selected != null) manager.setCommunicationDevice(selected)
             }
-            val speaker = devices.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-            val earpiece = devices.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
-            val selected = bluetooth ?: if (loudspeaker) speaker else earpiece
-            if (selected != null) manager.setCommunicationDevice(selected)
         } else {
             val hasBluetooth = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
                 it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO
@@ -357,6 +366,10 @@ internal class Calls(
                 manager.isSpeakerphoneOn = loudspeaker
             }
         }
+    }
+
+    fun refreshAudioRoute() {
+        if (place != null) applyAudioRoute()
     }
 
     fun sendVideoFrame(kind: Int, jpeg: ByteArray) {

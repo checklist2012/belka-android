@@ -10,6 +10,7 @@ import okio.buffer
 import org.json.JSONObject
 import java.io.File
 import java.net.URLEncoder
+import java.net.Proxy
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -54,6 +55,9 @@ internal object FileShare {
     }
 
     private val client = OkHttpClient.Builder()
+        // File hosts are public Internet services. Never inherit the Yggdrasil
+        // SOCKS5/Yggstack proxy used by the Belka connection.
+        .proxy(Proxy.NO_PROXY)
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)
