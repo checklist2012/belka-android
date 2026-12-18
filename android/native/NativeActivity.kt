@@ -150,10 +150,17 @@ class NativeActivity : Activity() {
     internal var totpEnabled = false
     internal var messageAdapter: ArrayAdapter<ChatMessage>? = null
     internal var messageView: ListView? = null
+    internal var hasMoreChatMessages = false
+    internal var replyTarget: ChatMessage? = null
+    internal var replyBannerView: TextView? = null
+    internal var replyBannerContainer: View? = null
+    internal var olderMessagesButton: View? = null
     internal var settingsScroll: ScrollView? = null
     internal var accent = Color.WHITE
     internal val clock by lazy { android.text.format.DateFormat.getTimeFormat(this) }
-    internal val PERMISSION_DEFS = listOf(
+    // Resolve localized labels only when used: Activity fields are initialized
+    // before L10n.app is assigned, which previously produced empty labels.
+    internal fun permissionDefs() = listOf(
         "manage_server" to L10n.t(R.string.belka_str_019),
         "manage_roles" to L10n.t(R.string.belka_str_020),
         "manage_channels" to L10n.t(R.string.belka_str_021),
@@ -169,6 +176,8 @@ class NativeActivity : Activity() {
         val userId: Long = 0, val authorColor: Int = BelkaStyle.ink, val serverId: Long? = null,
         val id: Long = 0,
         val authorEmoji: String = "",
+        val reactions: List<JSONObject> = emptyList(),
+        val replyPreview: String? = null,
     )
     internal data class DirectoryRow(
         val title: String, val detail: String, val icon: BelkaIcon, val avatar: String = "",
@@ -599,6 +608,9 @@ class NativeActivity : Activity() {
     }
 
     internal fun show(next: Page, remember: Boolean = false) {
+        val oldChat = (page as? Page.Chat)?.place?.id
+        val newChat = (next as? Page.Chat)?.place?.id
+        if (oldChat != newChat) replyTarget = null
         if (remember && page != next) history.addLast(page)
         page = next
         messageAdapter = null
@@ -644,6 +656,7 @@ class NativeActivity : Activity() {
         when (active.type) {
             L10n.t(R.string.belka_str_040) -> {
                 tools.addView(button(L10n.t(R.string.belka_str_071), icon = BelkaIcon.ADD) { prompt(L10n.t(R.string.belka_str_072), ::startDm) })
+                tools.addView(button(L10n.t(R.string.belka_str_199), icon = BelkaIcon.FRIENDS) { friendRequests() })
                 tools.addView(button(L10n.t(R.string.belka_str_073), icon = BelkaIcon.FRIENDS) {
                     prompt(L10n.t(R.string.belka_str_074)) { name ->
                         request({ it.post("/rooms", obj("name" to name)) as JSONObject }) { room ->
@@ -682,20 +695,57 @@ class NativeActivity : Activity() {
                 val searchRow = horizontal().apply { setPadding(0, dp(8), 0, 0) }
                 val query = input(L10n.t(R.string.belka_str_087))
                 searchRow.addView(query, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-                searchRow.addView(button(L10n.t(R.string.belka_str_088)) {
-                    val encoded = URLEncoder.encode(query.text.toString().trim(), "UTF-8")
-                    request({ (it.get("/users?query=$encoded") as JSONArray).objects() }) { users ->
-                        if (page == active) rows(list, users.map {
-                            DirectoryRow(it.optString("username"), L10n.t(R.string.belka_str_089), BelkaIcon.FRIENDS, it.optString("avatar_emoji"))
-                        }, L10n.t(R.string.belka_str_090)) { openProfile(users[it].getLong("id"), null, null, "search") }
-                    }
-                }.apply { layoutParams = LinearLayout.LayoutParams(-2, dp(48)) })
                 tools.addView(searchRow)
+                var searchGeneration = 0
+                var searchTask: Runnable? = null
+                var cachedFriends: List<JSONObject> = emptyList()
+                query.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                        searchTask?.let(mainHandler::removeCallbacks)
+                        val generation = ++searchGeneration
+                        val term = s?.toString()?.trim().orEmpty()
+                        if (term.isBlank()) {
+                            request({ (it.get("/friends") as JSONArray).objects() }) { friends ->
+                                cachedFriends = friends
+                                if (page == active && generation == searchGeneration) rows(list, friends.map {
+                                    DirectoryRow(
+                                        it.optString("username"),
+                                        when {
+                                            !it.optBoolean("online") -> L10n.t(R.string.belka_str_092)
+                                            it.optString("presence_status") == "dnd" -> L10n.t(R.string.belka_str_presence_dnd)
+                                            else -> L10n.t(R.string.belka_str_091)
+                                        },
+                                        BelkaIcon.FRIENDS, it.optString("avatar_emoji"),
+                                    )
+                                }, L10n.t(R.string.belka_str_093)) {
+                                    openProfile(friends[it].getLong("id"), null, friends[it].optBoolean("online"), "friend")
+                                }
+                            }
+                            return
+                        }
+                        searchTask = Runnable {
+                            val encoded = URLEncoder.encode(term, "UTF-8")
+                            request({ (it.get("/users?query=$encoded") as JSONArray).objects() }) { users ->
+                                if (page == active && generation == searchGeneration) rows(list, users.map {
+                                    DirectoryRow(it.optString("username"), L10n.t(R.string.belka_str_089), BelkaIcon.FRIENDS, it.optString("avatar_emoji"))
+                                }, L10n.t(R.string.belka_str_090)) { openProfile(users[it].getLong("id"), null, null, "search") }
+                            }
+                        }
+                        mainHandler.postDelayed(searchTask!!, 220)
+                    }
+                    override fun afterTextChanged(s: android.text.Editable?) = Unit
+                })
                 request({ (it.get("/friends") as JSONArray).objects() }) { friends ->
+                    cachedFriends = friends
                     if (page == active) rows(list, friends.map {
                         DirectoryRow(
                             it.optString("username"),
-                            if (it.optBoolean("online")) L10n.t(R.string.belka_str_091) else L10n.t(R.string.belka_str_092),
+                            when {
+                                !it.optBoolean("online") -> L10n.t(R.string.belka_str_092)
+                                it.optString("presence_status") == "dnd" -> L10n.t(R.string.belka_str_presence_dnd)
+                                else -> L10n.t(R.string.belka_str_091)
+                            },
                             BelkaIcon.FRIENDS, it.optString("avatar_emoji"),
                         )
                     }, L10n.t(R.string.belka_str_093)) {
@@ -736,18 +786,31 @@ class NativeActivity : Activity() {
             val members = (api.get("/servers/${active.id}/members") as JSONArray).objects()
             val roles = (api.get("/servers/${active.id}/roles") as JSONArray).objects()
             val mine = (api.get("/servers") as JSONArray).objects().firstOrNull { it.optLong("id") == active.id }
-            Triple(channels, members, Triple(roles, mine?.optJSONObject("permissions") ?: JSONObject(), mine?.optString("name") ?: active.name))
+            Triple(channels, members, Triple(
+                roles,
+                mine?.optJSONObject("permissions") ?: JSONObject(),
+                mine?.optLong("owner_id") ?: 0L,
+            ))
         }) { result ->
             if (page != active) return@request
             val channels = result.first
             val members = result.second
             val roles = result.third.first
             val perms = result.third.second
+            val ownerId = result.third.third
             val myRank = members.firstOrNull { it.optLong("user_id") == identity?.id }?.optInt("rank") ?: 0
 
             tools.addView(button(L10n.t(R.string.belka_str_104), icon = BelkaIcon.FRIENDS) { show(Page.Members(active.id, active.name), true) })
             tools.addView(button(L10n.t(R.string.belka_str_105), icon = BelkaIcon.SETTINGS) { rolesDialog(active, roles, perms, myRank) })
             if (perms.optBoolean("invite")) tools.addView(button(L10n.t(R.string.belka_str_106), icon = BelkaIcon.ADD) { createInvite(active) })
+            if (ownerId == identity?.id) tools.addView(button(L10n.t(R.string.belka_str_delete_server), icon = BelkaIcon.SETTINGS) {
+                confirmDialog(L10n.t(R.string.belka_str_delete_server), L10n.t(R.string.belka_fmt_server_delete, active.name)) {
+                    request({ it.delete("/servers/${active.id}") }) {
+                        toast(L10n.t(R.string.belka_str_113))
+                        show(Page.Directory(L10n.t(R.string.belka_str_094)))
+                    }
+                }
+            }.apply { setTextColor(BelkaStyle.danger) })
             if (perms.optBoolean("manage_channels")) tools.addView(button(L10n.t(R.string.belka_str_107), icon = BelkaIcon.HASH) {
                 createChannelPrompt(active) { show(active) }
             })
@@ -808,7 +871,11 @@ class NativeActivity : Activity() {
                 val roleName = member.optString("role_name").ifBlank { member.optString("role") }
                 DirectoryRow(
                     member.optString("username"),
-                    "$roleName · ${if (member.optBoolean("online")) "Онлайн" else "Офлайн"}",
+                    "$roleName · ${when {
+                        !member.optBoolean("online") -> L10n.t(R.string.belka_str_092)
+                        member.optString("presence_status") == "dnd" -> L10n.t(R.string.belka_str_presence_dnd)
+                        else -> L10n.t(R.string.belka_str_091)
+                    }}",
                     BelkaIcon.FRIENDS, member.optString("avatar_emoji"), roleColorOf(member),
                 )
             }, L10n.t(R.string.belka_str_120)) { index ->
@@ -821,9 +888,15 @@ class NativeActivity : Activity() {
     internal fun createInvite(server: Page.Server) {
         request({ it.post("/servers/${server.id}/invite", obj("max_uses" to 0, "expires_hours" to 0)) as JSONObject }) { invite ->
             val code = invite.optString("code")
+            val link = "${network.url.trimEnd('/')}/?invite=$code"
             AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_fmt_008, server.name))
-                .setMessage(L10n.t(R.string.belka_fmt_009, code, network.url))
-                .setPositiveButton(L10n.t(R.string.belka_str_121), null).show()
+                .setMessage(link)
+                .setPositiveButton(L10n.t(R.string.belka_str_copy)) { _, _ ->
+                    val clipboard = getSystemService(android.content.ClipboardManager::class.java)
+                    clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Belka invite", link))
+                    toast(L10n.t(R.string.belka_str_copied))
+                }
+                .setNegativeButton(L10n.t(R.string.belka_str_121), null).show()
         }
     }
 
@@ -861,7 +934,7 @@ class NativeActivity : Activity() {
                 editRoleDialog(server, role) { show(server) }
             } else {
                 val granted = role.optJSONObject("permissions")?.let { p ->
-                    PERMISSION_DEFS.filter { p.optBoolean(it.first) }.joinToString { it.second }
+                    permissionDefs().filter { p.optBoolean(it.first) }.joinToString { it.second }
                 }.orEmpty().ifBlank { L10n.t(R.string.belka_str_130) }
                 AlertDialog.Builder(this).setTitle(role.optString("name")).setMessage(L10n.t(R.string.belka_fmt_043, granted))
                     .setPositiveButton(L10n.t(R.string.belka_str_121), null).show()
@@ -903,7 +976,7 @@ class NativeActivity : Activity() {
         content.addView(sectionLabel(L10n.t(R.string.belka_str_138)).apply { setPadding(0, dp(8), 0, dp(4)) })
         val boxes = linkedMapOf<String, CheckBox>()
         val existing = role?.optJSONObject("permissions") ?: JSONObject()
-        for ((key, label) in PERMISSION_DEFS) {
+        for ((key, label) in permissionDefs()) {
             val box = CheckBox(this).apply {
                 text = label; setTextColor(BelkaStyle.ink); isChecked = existing.optBoolean(key)
             }
@@ -966,7 +1039,15 @@ class NativeActivity : Activity() {
                         if (it.optBoolean("joined")) L10n.t(R.string.belka_str_149) else ""
                 }.toTypedArray()) { dialog, index ->
                     val server = servers[index]
-                    if (server.optBoolean("joined")) {
+                    if (server.optLong("owner_id") == identity?.id || isAdmin) {
+                        dialog.dismiss()
+                        confirmDialog(L10n.t(R.string.belka_str_delete_server), L10n.t(R.string.belka_fmt_server_delete, server.optString("name"))) {
+                            request({ it.delete("/servers/${server.getLong("id")}") }) {
+                                toast(L10n.t(R.string.belka_str_113))
+                                publicServersDialog()
+                            }
+                        }
+                    } else if (server.optBoolean("joined")) {
                         dialog.dismiss()
                         show(Page.Server(server.getLong("id"), server.getString("name")), true)
                     } else {
@@ -1213,23 +1294,96 @@ class NativeActivity : Activity() {
     }
 
     internal fun friendRequests() {
-        request({ (it.get("/friends/requests") as JSONArray).objects() }) { invites ->
-            if (invites.isEmpty()) { toast(L10n.t(R.string.belka_str_198)); return@request }
-            AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_str_199)).setItems(invites.map { it.optString("username") }.toTypedArray()) { _, index ->
-                val row = invites[index]
-                AlertDialog.Builder(this).setMessage(L10n.t(R.string.belka_fmt_013, row.optString("username")))
-                    .setPositiveButton(L10n.t(R.string.belka_str_200)) { _, _ ->
-                        request({ it.post("/friends/requests/${row.getLong("id")}/accept") }) { show(page) }
-                    }.setNegativeButton(L10n.t(R.string.belka_str_201)) { _, _ ->
-                        request({ it.post("/friends/requests/${row.getLong("id")}/decline") }) { show(page) }
-                    }.show()
-            }.setNegativeButton(L10n.t(R.string.belka_str_121), null).show()
+        request({ api ->
+            Pair(
+                (api.get("/friends/requests") as JSONArray).objects(),
+                (api.get("/room-invites") as JSONArray).objects(),
+            )
+        }) { result ->
+            val invites = result.first
+            val roomInvites = result.second
+            if (invites.isEmpty() && roomInvites.isEmpty()) { toast(L10n.t(R.string.belka_str_198)); return@request }
+            val list = vertical().apply { setPadding(dp(16), dp(8), dp(16), dp(8)) }
+            val scroll = ScrollView(this).apply { addView(list) }
+            lateinit var dialog: AlertDialog
+            dialog = AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_str_199))
+                .setView(scroll).setNegativeButton(L10n.t(R.string.belka_str_121), null).create()
+            roomInvites.forEach { invite ->
+                val card = vertical().apply {
+                    setPadding(dp(10), dp(10), dp(10), dp(10))
+                    background = shape(BelkaStyle.surface, 14, BelkaStyle.outline)
+                    addView(text(L10n.t(R.string.belka_fmt_room_invite, invite.optString("inviter_name"), invite.optString("conversation_name")), 15, bold = true))
+                    val actions = horizontal().apply { setPadding(0, dp(8), 0, 0) }
+                    fun resolve(accept: Boolean) {
+                        val suffix = if (accept) "accept" else "decline"
+                        request({ it.post("/room-invites/${invite.getLong("id")}/$suffix") }) {
+                            list.removeView(this@apply)
+                            if (list.childCount == 0) dialog.dismiss()
+                            if (accept) {
+                                val roomId = invite.optLong("conversation_id")
+                                show(Page.Chat(VoicePlace(roomId, invite.optString("conversation_name"), "group")))
+                            }
+                        }
+                    }
+                    actions.addView(button(L10n.t(R.string.belka_str_200)) { resolve(true) },
+                        LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
+                    actions.addView(button(L10n.t(R.string.belka_str_201)) { resolve(false) },
+                        LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
+                    addView(actions)
+                }
+                list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            }
+            invites.forEach { invite ->
+                lateinit var card: LinearLayout
+                card = vertical().apply {
+                    setPadding(dp(10), dp(10), dp(10), dp(10))
+                    background = shape(BelkaStyle.surface, 14, BelkaStyle.outline)
+                    val identityRow = horizontal()
+                    identityRow.addView(avatar(invite.optString("username"), invite.optString("avatar_emoji"), BelkaIcon.FRIENDS, 40))
+                    identityRow.addView(text(invite.optString("username"), 16, bold = true).apply {
+                        setPadding(dp(10), dp(6), 0, 0)
+                    })
+                    addView(identityRow)
+                    val actions = horizontal().apply { setPadding(0, dp(8), 0, 0) }
+                    fun resolve(accept: Boolean) {
+                        request({ api ->
+                            val suffix = if (accept) "accept" else "decline"
+                            api.post("/friends/requests/${invite.getLong("id")}/$suffix")
+                        }) {
+                            list.removeView(card)
+                            if (list.childCount == 0) dialog.dismiss()
+                            show(page)
+                        }
+                    }
+                    actions.addView(button(L10n.t(R.string.belka_str_200)) { resolve(true) },
+                        LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
+                    actions.addView(button(L10n.t(R.string.belka_str_201)) { resolve(false) },
+                        LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
+                    addView(actions)
+                }
+                list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            }
+            dialog.show()
         }
     }
 
     internal fun chat(active: Page.Chat) {
         val content = vertical()
         val top = header(content, active.place.name, true, L10n.t(R.string.belka_str_202))
+        if (active.place.kind == "group") {
+            val participants = text("", 12, BelkaStyle.muted).apply {
+                setPadding(dp(20), 0, dp(18), dp(6))
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            content.addView(participants)
+            request({ (it.get("/conversations/${active.place.id}/members") as JSONArray).objects() }) { members ->
+                participants.text = members.joinToString(" · ") {
+                    listOf(it.optString("avatar_emoji").trim(), it.optString("username"))
+                        .filter(String::isNotBlank).joinToString(" ")
+                }
+            }
+        }
         if (active.place.kind == "group") top.addView(iconButton(BelkaIcon.ADD, L10n.t(R.string.belka_str_203)) {
             prompt(L10n.t(R.string.belka_str_204)) { username ->
                 request({ it.post("/rooms/${active.place.id}/members", obj("username" to username)) }) {
@@ -1252,6 +1406,10 @@ class NativeActivity : Activity() {
             transcriptMode = ListView.TRANSCRIPT_MODE_NORMAL
             selector = ColorDrawable(Color.TRANSPARENT)
         }
+        val older = button(L10n.t(R.string.belka_str_load_older)) { loadOlderChat() }
+        older.visibility = View.GONE
+        olderMessagesButton = older
+        content.addView(older, content.indexOfChild(list))
         val adapter = object : ArrayAdapter<ChatMessage>(this, android.R.layout.simple_list_item_1) {
             override fun isEnabled(position: Int) = false
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
@@ -1260,7 +1418,22 @@ class NativeActivity : Activity() {
         list.adapter = adapter
         messageView = list
         messageAdapter = adapter
+        hasMoreChatMessages = true
         val compose = dock().apply { gravity = Gravity.BOTTOM }
+        val replyBanner = horizontal().apply {
+            visibility = View.GONE
+            setPadding(dp(16), dp(6), dp(12), dp(6))
+            background = shape(BelkaStyle.surface, 12, BelkaStyle.outline)
+        }
+        val replyLabel = text("", 13, BelkaStyle.muted)
+        replyBanner.addView(replyLabel, LinearLayout.LayoutParams(0, -2, 1f))
+        replyBanner.addView(button("×") {
+            replyTarget = null
+            replyBanner.visibility = View.GONE
+        })
+        replyBannerView = replyLabel
+        replyBannerContainer = replyBanner
+        content.addView(replyBanner)
         val draft = input(L10n.t(R.string.belka_str_208), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply {
             maxLines = 4
         }
@@ -1292,14 +1465,23 @@ class NativeActivity : Activity() {
             }
             send.isEnabled = false
             val room = active.place.id
+            val reply = replyTarget
+            val encryptedText = if (reply == null) value else JSONObject()
+                .put("belka_reply_v1", JSONObject()
+                    .put("id", reply.id)
+                    .put("author", reply.author)
+                    .put("text", reply.body.take(240)))
+                .put("text", value).toString()
             var sentId = -1L
             request({ api ->
                 val keys = api.get("/conversations/$room/keys") as JSONArray
-                val sent = api.post("/conversations/$room/messages", obj("payload" to person.encrypt(room, value, keys))) as? JSONObject
+                val sent = api.post("/conversations/$room/messages", obj("payload" to person.encrypt(room, encryptedText, keys))) as? JSONObject
                 sentId = sent?.optLong("id") ?: -1L
                 sent
             }, onError = { send.isEnabled = true; toast(it.message) }) {
                 if (sentId > 0) ownDraftCache[sentId] = value
+                replyTarget = null
+                replyBanner.visibility = View.GONE
                 if (draft.text.toString() == raw) draft.text.clear()
                 send.isEnabled = true
                 reloadChat()
@@ -1759,6 +1941,58 @@ class NativeActivity : Activity() {
         chatDotsRunnable = null
     }
 
+    internal fun loadOlderChat() {
+        val active = page as? Page.Chat ?: return
+        val person = identity ?: return
+        val adapter = messageAdapter ?: return
+        val firstId = (0 until adapter.count).asSequence()
+            .mapNotNull { adapter.getItem(it)?.id?.takeIf { id -> id > 0 } }
+            .minOrNull() ?: return
+        if (!hasMoreChatMessages) return
+        olderMessagesButton?.isEnabled = false
+        request({ api ->
+            (api.get("/conversations/${active.place.id}/messages?before=$firstId") as JSONArray).objects().map { row ->
+                val decrypted = runCatching { person.decrypt(row) }.getOrElse { error ->
+                    L10n.t(R.string.belka_fmt_024, error.message.orEmpty())
+                }
+                val (text, reply) = unwrapReply(decrypted)
+                ChatMessage(
+                    userLabel(row), text, row.optLong("created_at"), row.optLong("user_id") == person.id,
+                    row.optLong("user_id"), roleColorOf(row), active.place.server, row.optLong("id"),
+                    authorEmoji = row.optString("avatar_emoji"),
+                    reactions = row.optJSONArray("reactions")?.objects().orEmpty(),
+                    replyPreview = reply,
+                )
+            }
+        }, onError = {
+            olderMessagesButton?.isEnabled = true
+            toast(it.message)
+        }) { older ->
+            if (page == active && messageAdapter === adapter) {
+                val firstVisible = messageView?.firstVisiblePosition ?: 0
+                val knownIds = (0 until adapter.count).mapNotNull { adapter.getItem(it)?.id }.toHashSet()
+                val fresh = older.filter { it.id > 0 && it.id !in knownIds }
+                adapter.setNotifyOnChange(false)
+                for (message in fresh.asReversed()) adapter.insert(message, 0)
+                adapter.notifyDataSetChanged()
+                hasMoreChatMessages = older.size >= 100
+                olderMessagesButton?.apply {
+                    visibility = if (hasMoreChatMessages) View.VISIBLE else View.GONE
+                    isEnabled = true
+                }
+                if (fresh.isNotEmpty()) messageView?.setSelection(firstVisible + fresh.size)
+            }
+        }
+    }
+
+    internal fun unwrapReply(value: String): Pair<String, String?> = runCatching {
+        val envelope = JSONObject(value)
+        val quote = envelope.optJSONObject("belka_reply_v1") ?: return value to null
+        val body = envelope.optString("text")
+        if (body.isEmpty()) return value to null
+        body to "↪ ${quote.optString("author")}: ${quote.optString("text")}"
+    }.getOrElse { value to null }
+
     internal fun reloadChat() {
         val active = page as? Page.Chat ?: return
         val person = identity ?: return
@@ -1772,15 +2006,18 @@ class NativeActivity : Activity() {
         }
         request({ api ->
             (api.get("/conversations/${active.place.id}/messages") as JSONArray).objects().map { row ->
-                val text = runCatching { person.decrypt(row) }.getOrElse { error ->
+                val decrypted = runCatching { person.decrypt(row) }.getOrElse { error ->
                     if (row.optLong("user_id") == person.id)
                         ownDraftCache[row.optLong("id")] ?: L10n.t(R.string.belka_fmt_024, error.message.orEmpty())
                     else L10n.t(R.string.belka_fmt_024, error.message.orEmpty())
                 }
+                val (text, reply) = unwrapReply(decrypted)
                 ChatMessage(
                     userLabel(row), text, row.optLong("created_at"), row.optLong("user_id") == person.id,
                     row.optLong("user_id"), roleColorOf(row), active.place.server, row.optLong("id"),
                     authorEmoji = row.optString("avatar_emoji"),
+                    reactions = row.optJSONArray("reactions")?.objects().orEmpty(),
+                    replyPreview = reply,
                 )
             }
         }, onError = { toast(it.message); refresh() }) { messages ->
@@ -1792,6 +2029,8 @@ class NativeActivity : Activity() {
                 adapter.clear()
                 adapter.addAll(messages)
                 adapter.notifyDataSetChanged()
+                hasMoreChatMessages = messages.size >= 100
+                olderMessagesButton?.visibility = if (hasMoreChatMessages) View.VISIBLE else View.GONE
                 if (bottom && messages.isNotEmpty()) list?.setSelection(messages.lastIndex)
             }
             refresh()
@@ -1880,6 +2119,13 @@ class NativeActivity : Activity() {
                 // Сообщение пришло в другой чат — наш звук уведомления.
                 if (type == "message" && !here) playNotif()
             }
+            "presence" -> {
+                if (page is Page.Directory || page is Page.Members) show(page)
+            }
+            "room_invite" -> {
+                playNotif()
+                toast(L10n.t(R.string.belka_str_room_invite_received))
+            }
             "audio_error" -> toast(L10n.t(R.string.belka_str_235))
             "voice_error", "call_error", "voice_key_error" -> toast(data.optString("message"))
             "message_deleted" -> {
@@ -1890,6 +2136,9 @@ class NativeActivity : Activity() {
                     voiceCache.remove(goneVoice)
                     if (voicePlayingId == goneVoice) stopVoicePlayer()
                 }
+                if ((page as? Page.Chat)?.place?.id == data.optLong("conversation_id")) reloadChat()
+            }
+            "message_reactions" -> {
                 if ((page as? Page.Chat)?.place?.id == data.optLong("conversation_id")) reloadChat()
             }
             "conversation_deleted" -> {
@@ -1998,7 +2247,10 @@ class NativeActivity : Activity() {
         val destination = client.place
         if (destination == null) { goBack(); return }
         val content = vertical()
-        header(content, destination.name, true, L10n.t(R.string.belka_str_236))
+        val top = header(content, destination.name, true, L10n.t(R.string.belka_str_236))
+        if (destination.kind == "group") top.addView(iconButton(BelkaIcon.ADD, L10n.t(R.string.belka_str_call_add_friend)) {
+            inviteFriendToCall(client)
+        })
         val labelRow = horizontal().apply { setPadding(dp(18), dp(10), dp(12), dp(4)) }
         callLabel = text("", 13, BelkaStyle.muted).also {
             labelRow.addView(it, LinearLayout.LayoutParams(0, -2, 1f))
@@ -2026,6 +2278,33 @@ class NativeActivity : Activity() {
         frame(content)
         refreshCallControls()
         startCallTicker()
+    }
+
+    internal fun inviteFriendToCall(client: Calls) {
+        request({ (it.get("/friends") as JSONArray).objects() }) { friends ->
+            if (friends.isEmpty()) { toast(L10n.t(R.string.belka_str_093)); return@request }
+            val body = vertical().apply { setPadding(dp(12), dp(4), dp(12), dp(4)) }
+            val scroll = ScrollView(this).apply { addView(body) }
+            lateinit var picker: AlertDialog
+            picker = AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_str_call_add_friend))
+                .setView(scroll).setNegativeButton(L10n.t(R.string.belka_str_121), null).create()
+            friends.forEach { friend ->
+                val row = horizontal().apply {
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    addView(avatar(friend.optString("username"), friend.optString("avatar_emoji"), BelkaIcon.FRIENDS, 40))
+                    addView(text(friend.optString("username"), 15, bold = true).apply {
+                        setPadding(dp(10), dp(8), 0, 0)
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                    isClickable = true
+                    setOnClickListener {
+                        picker.dismiss()
+                        client.addFriendToCall(friend.optString("username"))
+                    }
+                }
+                body.addView(row, LinearLayout.LayoutParams(-1, -2))
+            }
+            picker.show()
+        }
     }
 
     /**
@@ -2056,6 +2335,10 @@ class NativeActivity : Activity() {
     internal fun refreshCallControls() {
         val client = calls
         val place = client?.place
+        // Keep the display awake while our camera is actively broadcasting so
+        // the user can see that video remains enabled.
+        if (cameraCapturer != null && place != null) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         returnButton?.apply {
             visibility = if (place != null && page != Page.Call) View.VISIBLE else View.GONE
             (tag as? View)?.let {
@@ -3069,6 +3352,12 @@ class NativeActivity : Activity() {
             setPadding(dp(12), dp(8), dp(12), dp(8))
             setLineSpacing(dp(2).toFloat(), 1f)
         }
+        private val replyQuote = text("", 12, BelkaStyle.muted).apply {
+            setPadding(dp(8), dp(3), dp(8), dp(4))
+        }
+        private val inviteButton = button(L10n.t(R.string.belka_str_join_server)) {}.apply {
+            visibility = View.GONE
+        }
         private val fileTitle = text("", 14, bold = true)
         private val fileWarn = text(
             L10n.t(R.string.belka_str_366),
@@ -3094,7 +3383,14 @@ class NativeActivity : Activity() {
             addView(voicePlay, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(10) })
             addView(voiceLabel)
         }
-        private val bubble = vertical().apply { addView(meta); addView(timeView); addView(message); addView(voiceRow); addView(fileCard) }
+        private val reactionRow = horizontal().apply {
+            visibility = View.GONE
+            setPadding(dp(6), dp(2), dp(6), dp(2))
+        }
+        private val bubble = vertical().apply {
+            addView(meta); addView(timeView); addView(replyQuote); addView(message); addView(inviteButton)
+            addView(voiceRow); addView(fileCard); addView(reactionRow)
+        }
         private val alignment = LayoutParams(-2, -2)
 
         init {
@@ -3121,22 +3417,60 @@ class NativeActivity : Activity() {
             meta.text = SpannableStringBuilder(label).apply {
                 setSpan(ForegroundColorSpan(item.authorColor), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
+            val position = messageAdapter?.getPosition(item) ?: -1
+            val previous = if (position > 0) messageAdapter?.getItem(position - 1) else null
+            val grouped = previous != null && previous.userId == item.userId &&
+                previous.timestamp > 0 && item.timestamp > 0 &&
+                previous.timestamp / 60 == item.timestamp / 60
+            meta.visibility = if (grouped) View.GONE else View.VISIBLE
             // Время отдельной строкой: в general line оно первым обрезалось ellipsis.
             timeView.text = if (item.timestamp > 0)
-                SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(item.timestamp * 1000)) else ""
+                SimpleDateFormat("HH:mm · dd/MM/yyyy", Locale.getDefault()).format(Date(item.timestamp * 1000)) else ""
             timeView.visibility = if (item.timestamp > 0) View.VISIBLE else View.GONE
+            replyQuote.text = item.replyPreview.orEmpty()
+            replyQuote.visibility = if (item.replyPreview == null) View.GONE else View.VISIBLE
             meta.isClickable = item.userId > 0
             meta.setOnClickListener { if (item.userId > 0) openProfile(item.userId, item.serverId) }
             message.text = item.body
+            val inviteCode = Regex("""(?:invite=|/invites/)([A-Za-z0-9_-]+)""")
+                .find(item.body)?.groupValues?.getOrNull(1)
+            if (inviteCode != null) {
+                message.visibility = View.GONE
+                inviteButton.visibility = View.VISIBLE
+                inviteButton.text = L10n.t(R.string.belka_str_join_server)
+                inviteButton.setOnClickListener { joinByCode(inviteCode) }
+            } else {
+                inviteButton.visibility = View.GONE
+                message.visibility = View.VISIBLE
+            }
             // Долгое нажатие: копировать текст (любого сообщения), удалить — своё/админ.
             val onLongMessage: (View) -> Boolean = { _ ->
                 val actions = mutableListOf<Pair<String, () -> Unit>>()
                 val body = item.body.trim()
+                if (item.id > 0 && !body.startsWith("{\"belka-voice\"") && !body.startsWith("📎")) {
+                    actions += L10n.t(R.string.belka_str_reply) to {
+                        replyTarget = item
+                        replyBannerView?.text = "↪ ${item.author}: ${item.body.take(120)}"
+                        replyBannerContainer?.visibility = View.VISIBLE
+                        messageView?.post { messageView?.setSelection(messageAdapter?.count?.minus(1) ?: 0) }
+                    }
+                }
                 if (!body.startsWith("{\"belka-voice\"") && !body.startsWith("📎")) {
                     actions += L10n.t(R.string.belka_str_copy) to {
                         val cm = getSystemService(ClipboardManager::class.java)
                         cm?.setPrimaryClip(ClipData.newPlainText("Belka", item.body))
                         toast(L10n.t(R.string.belka_str_copied))
+                    }
+                    if (item.id > 0) actions += L10n.t(R.string.belka_str_react) to {
+                        val emojis = arrayOf("👍", "❤️", "😂", "😮", "😢", "🙏", "🔥")
+                        AlertDialog.Builder(this@NativeActivity)
+                            .setTitle(L10n.t(R.string.belka_str_react))
+                            .setItems(emojis) { _, selected ->
+                                request({ it.post(
+                                    "/conversations/${(page as? Page.Chat)?.place?.id}/messages/${item.id}/reactions",
+                                    obj("emoji" to emojis[selected]),
+                                ) }) { reloadChat() }
+                            }.show()
                     }
                 }
                 if (item.id > 0 && (item.own || isAdmin)) {
@@ -3157,11 +3491,27 @@ class NativeActivity : Activity() {
             voicePlay.setOnLongClickListener(onLongMessage)
             fileOpen.setOnLongClickListener(onLongMessage)
             fileDownload.setOnLongClickListener(onLongMessage)
+            reactionRow.removeAllViews()
+            if (item.reactions.isNotEmpty()) {
+                reactionRow.visibility = View.VISIBLE
+                item.reactions.forEach { reaction ->
+                    val emoji = reaction.optString("emoji")
+                    val chip = button("$emoji ${reaction.optInt("count")}") {
+                        request({ it.post(
+                            "/conversations/${(page as? Page.Chat)?.place?.id}/messages/${item.id}/reactions",
+                            obj("emoji" to emoji),
+                        ) }) { reloadChat() }
+                    }
+                    reactionRow.addView(chip, LinearLayout.LayoutParams(-2, dp(34)).apply {
+                        setMargins(dp(2), 0, dp(2), 0)
+                    })
+                }
+            } else reactionRow.visibility = View.GONE
             val voice = parseVoiceMarker(item.body)
             if (voice == null) {
                 voiceRow.visibility = View.GONE
                 voicePlay.tag = null
-                message.visibility = View.VISIBLE
+                message.visibility = if (inviteCode != null) View.GONE else View.VISIBLE
             } else {
                 val (voiceId, voiceDur) = voice
                 message.visibility = View.GONE

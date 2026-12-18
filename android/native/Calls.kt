@@ -32,8 +32,8 @@ internal class Calls(
     // Activity пересоздаётся при возврате из многозадачности: старый Calls
     // переживает вместе с соединением, но колбэки должны указывать на новую
     // Activity, иначе события и кадры уходят в мёртвый объект.
-    private var update: (String, JSONObject) -> Unit = update
-    private var videoFrame: (Long, Int, ByteArray) -> Unit = videoFrame
+    @Volatile private var update: (String, JSONObject) -> Unit = update
+    @Volatile private var videoFrame: (Long, Int, ByteArray) -> Unit = videoFrame
 
     internal fun rebind(
         newUpdate: (String, JSONObject) -> Unit,
@@ -46,6 +46,15 @@ internal class Calls(
     @Volatile private var rtc: RtcAudio? = null
     private val main = Handler(Looper.getMainLooper())
     private val manager = context.getSystemService(AudioManager::class.java)
+    private val routeWatcher = object : android.media.AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out android.media.AudioDeviceInfo>) {
+            main.post { if (place != null) applyAudioRoute() }
+        }
+        override fun onAudioDevicesRemoved(removedDevices: Array<out android.media.AudioDeviceInfo>) {
+            main.post { if (place != null) applyAudioRoute() }
+        }
+    }
+    private var watchingRoutes = false
     private val sendQueue = ThreadPoolExecutor(1, 1, 1, TimeUnit.SECONDS, ArrayBlockingQueue(5),
         ThreadPoolExecutor.DiscardOldestPolicy())
     private val keys = ConcurrentHashMap<Long, ByteArray>()
@@ -229,6 +238,12 @@ internal class Calls(
         }, 30_000)
     }
 
+    fun addFriendToCall(username: String) {
+        val destination = place ?: return
+        if (destination.kind != "group") return
+        command("call_add", destination.id, obj("username" to username))
+    }
+
     // Accept, не ушедший в мёртвый сокет: повторим при следующем onOpen.
     private var acceptRetry: VoicePlace? = null
 
@@ -272,7 +287,9 @@ internal class Calls(
         if (starting) {
             priorAudioMode = manager.mode
             manager.mode = AudioManager.MODE_IN_COMMUNICATION
-            manager.isSpeakerphoneOn = loudspeaker
+            manager.registerAudioDeviceCallback(routeWatcher, main)
+            watchingRoutes = true
+            applyAudioRoute()
             audio = VoiceAudio(::sendAudio, { main.post { update("audio_error", obj()) } }, onSpeaking = { speaking ->
                 val room = place?.id
                 if (room != null) {
@@ -312,8 +329,34 @@ internal class Calls(
 
     fun toggleSpeaker() {
         loudspeaker = !loudspeaker
-        manager.isSpeakerphoneOn = loudspeaker
+        applyAudioRoute()
         update("call_changed", obj())
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyAudioRoute() {
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            val devices = manager.availableCommunicationDevices
+            val bluetooth = devices.firstOrNull {
+                it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                    it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET
+            }
+            val speaker = devices.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+            val earpiece = devices.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
+            val selected = bluetooth ?: if (loudspeaker) speaker else earpiece
+            if (selected != null) manager.setCommunicationDevice(selected)
+        } else {
+            val hasBluetooth = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+                it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+            }
+            if (hasBluetooth) {
+                manager.startBluetoothSco()
+                manager.isBluetoothScoOn = true
+            } else {
+                manager.isBluetoothScoOn = false
+                manager.isSpeakerphoneOn = loudspeaker
+            }
+        }
     }
 
     fun sendVideoFrame(kind: Int, jpeg: ByteArray) {
@@ -411,7 +454,19 @@ internal class Calls(
         previous?.cancel()
         resumedTicket = null
         acceptRetry = null
-        manager.isSpeakerphoneOn = false
+        if (android.os.Build.VERSION.SDK_INT >= 31) manager.clearCommunicationDevice()
+        else {
+            @Suppress("DEPRECATION")
+            run {
+                manager.isBluetoothScoOn = false
+                manager.stopBluetoothSco()
+                manager.isSpeakerphoneOn = false
+            }
+        }
+        if (watchingRoutes) {
+            manager.unregisterAudioDeviceCallback(routeWatcher)
+            watchingRoutes = false
+        }
         if (audio != null) manager.mode = priorAudioMode
         audio?.close()
         audio = null
@@ -425,7 +480,11 @@ internal class Calls(
             "call_incoming" -> {
                 if (place == null && pending == null) {
                     val group = data.optBoolean("group")
-                    pending = VoicePlace(id, if (group) data.optString("title", L10n.t(R.string.belka_str_004)) else data.optString("caller_name"),
+                    val caller = data.optString("caller_name")
+                    val title = data.optString("title", L10n.t(R.string.belka_str_004))
+                    pending = VoicePlace(
+                        id,
+                        if (group) "$caller · $title" else caller,
                         if (group) "group" else "dm")
                     outgoing = false
                 }

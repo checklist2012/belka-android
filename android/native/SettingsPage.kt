@@ -69,7 +69,7 @@ import org.json.JSONObject
         content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val account = settingsCard(groups, L10n.t(R.string.belka_str_260))
         val profile = horizontal()
-        profile.addView(avatar(identity?.username.orEmpty(), "", BelkaIcon.FRIENDS, 40))
+        profile.addView(avatar(identity?.username.orEmpty(), prefs.getString("avatarEmoji", "").orEmpty(), BelkaIcon.FRIENDS, 40))
         profile.addView(text(identity?.username.orEmpty(), 17, bold = true).apply {
             setPadding(dp(10), 0, 0, 0)
         }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -79,6 +79,40 @@ import org.json.JSONObject
         })
         fullWidth(account, button(if (totpEnabled) L10n.t(R.string.belka_str_262) else L10n.t(R.string.belka_str_263),
             icon = BelkaIcon.LOCK, action = ::configureTotp))
+        val presenceCard = settingsCard(groups, L10n.t(R.string.belka_str_presence_title))
+        val presenceOptions = listOf(
+            "online" to L10n.t(R.string.belka_str_presence_online),
+            "dnd" to L10n.t(R.string.belka_str_presence_dnd),
+            "invisible" to L10n.t(R.string.belka_str_presence_invisible),
+        )
+        var presenceButton: Button? = null
+        val statusButton = button(L10n.t(R.string.belka_str_presence_online), icon = BelkaIcon.FRIENDS) {
+            AlertDialog.Builder(this)
+                .setTitle(L10n.t(R.string.belka_str_presence_title))
+                .setItems(presenceOptions.map { it.second }.toTypedArray()) { _, index ->
+                    val (status, label) = presenceOptions[index]
+                    request({ it.post("/me/presence", obj("status" to status)) }) {
+                        presenceButton?.text = label
+                        prefs.edit().putString("presenceStatus", status).apply()
+                    }
+                }.show()
+        }
+        presenceButton = statusButton
+        presenceCard.addView(statusButton, LinearLayout.LayoutParams(-1, -2))
+        statusButton.text = presenceOptions.firstOrNull {
+            it.first == prefs.getString("presenceStatus", "online")
+        }?.second ?: presenceOptions.first().second
+        request({ it.get("/me") as JSONObject }) { me ->
+            val status = me.optString("presence_status", "online")
+            statusButton.text = presenceOptions.firstOrNull { it.first == status }?.second ?: presenceOptions.first().second
+            prefs.edit().putString("presenceStatus", status).apply()
+            val emoji = me.optString("avatar_emoji")
+            if (emoji.isNotBlank() && emoji != prefs.getString("avatarEmoji", "")) {
+                prefs.edit().putString("avatarEmoji", emoji).apply()
+                profile.removeViewAt(0)
+                profile.addView(avatar(me.optString("username"), emoji, BelkaIcon.FRIENDS, 40), 0)
+            }
+        }
 
         val appearance = settingsCard(groups, L10n.t(R.string.belka_str_264))
         appearance.addView(text(L10n.t(R.string.belka_str_265), 15))
