@@ -1417,15 +1417,16 @@ class NativeActivity : Activity() {
     internal fun alertBuilder(): AlertDialog.Builder = AlertDialog.Builder(this)
 
     /** Показ диалога с фоном текущей темы (не коричневым из XML). */
-    internal fun AlertDialog.Builder.showThemed(): AlertDialog {
-        val dialog = create()
-        dialog.window?.setBackgroundDrawable(
+    internal fun AlertDialog.Builder.showThemed(): AlertDialog = create().showThemed()
+
+    internal fun AlertDialog.showThemed(): AlertDialog {
+        window?.setBackgroundDrawable(
             android.graphics.drawable.InsetDrawable(
                 shape(BelkaStyle.raised, BelkaStyle.RADIUS, BelkaStyle.outline), dp(12),
             ),
         )
-        dialog.showThemed()
-        return dialog
+        show()
+        return this
     }
 
     internal fun confirmDialog(title: String, message: String, action: () -> Unit) {
@@ -3828,7 +3829,6 @@ class NativeActivity : Activity() {
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val max = (MeasureSpec.getSize(widthMeasureSpec) * .84f).toInt().coerceAtMost(dp(560))
-            content.maxWidth = max
             message.maxWidth = max
             replyQuote.maxWidth = max
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
