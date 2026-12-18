@@ -30,7 +30,7 @@ client is a native app without WebView that handles both the regular internet
 
 ## Features
 - **Badges**: artist, sponsor and tester; admins grant/revoke them in profiles.
-- **Appearance**: square or rounded buttons, dark background themes (incl. steam-green) and CS 1.6 amber accent.
+- **Appearance**: square or rounded buttons, 12 background themes in three rows (incl. steam-green) and CS 1.6 amber accent.
 
 - **Messages and reactions**: consecutive messages from one author stack without repeating the nickname; emoji avatar is a micro-bubble beside the message, time sits inside the bubble. Up to 10 reactions including 👎; reply quotes jump to the original.
 - **Calls**: voice, camera and screen sharing; Bluetooth switches on hot-plug and accept, Periscope-style multicolor reactions, max two accounts per IP. add a friend from the call screen — a 1:1 call becomes a group call and the invitee gets an accept/decline incoming call.
