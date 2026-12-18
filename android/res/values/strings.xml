@@ -488,5 +488,8 @@
     <string name="belka_theme_green">Forest</string>
     <string name="belka_theme_plum">Plum</string>
     <string name="belka_str_geometry">Square buttons</string>
-    <string name="belka_str_call_chat">Call chat</string>
+    <string name="belka_accent_red">Red</string>
+    <string name="belka_accent_teal">Teal</string>
+    <string name="belka_accent_lime">Lime</string>
+    <string name="belka_accent_orange">CS 1.6 amber</string>
 </resources>

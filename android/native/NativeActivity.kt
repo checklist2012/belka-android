@@ -84,8 +84,6 @@ class NativeActivity : Activity() {
     internal var callLabel: TextView? = null
     internal var reactionLayer: FrameLayout? = null
     internal var reactionButtons: View? = null
-    internal var callChatView: ListView? = null
-    internal var callChatAdapter: ArrayAdapter<ChatMessage>? = null
     internal var ringtone: android.media.MediaPlayer? = null
     internal var notifPlayer: android.media.MediaPlayer? = null
     internal var rtcConfig: JSONObject = JSONObject()
@@ -968,24 +966,24 @@ class NativeActivity : Activity() {
         request({ it.post("/servers/${server.id}/invite", obj("max_uses" to 0, "expires_hours" to 0)) as JSONObject }) { invite ->
             val code = invite.optString("code")
             val link = "${network.url.trimEnd('/')}/?invite=$code"
-            AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_fmt_008, server.name))
+            alertBuilder().setTitle(L10n.t(R.string.belka_fmt_008, server.name))
                 .setMessage(link)
                 .setPositiveButton(L10n.t(R.string.belka_str_copy)) { _, _ ->
                     val clipboard = getSystemService(android.content.ClipboardManager::class.java)
                     clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Belka invite", link))
                     toast(L10n.t(R.string.belka_str_copied))
                 }
-                .setNegativeButton(L10n.t(R.string.belka_str_121), null).show()
+                .setNegativeButton(L10n.t(R.string.belka_str_121), null).showThemed()
         }
     }
 
     internal fun createChannelPrompt(server: Page.Server, done: () -> Unit) {
         val field = input(L10n.t(R.string.belka_str_122))
         val body = vertical().apply { setPadding(dp(18), dp(8), dp(18), dp(8)); addView(field) }
-        val dialog = AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_str_123)).setView(body)
+        val dialog = alertBuilder().setTitle(L10n.t(R.string.belka_str_123)).setView(body)
             .setNegativeButton(L10n.t(R.string.belka_str_051), null)
             .setPositiveButton(L10n.t(R.string.belka_str_124), null)
-            .setNeutralButton(L10n.t(R.string.belka_str_125), null).show()
+            .setNeutralButton(L10n.t(R.string.belka_str_125), null).showThemed()
         fun create(kind: String) {
             val name = field.text.toString().trim()
             if (name.isBlank()) { field.error = L10n.t(R.string.belka_str_126); return }
@@ -1004,7 +1002,7 @@ class NativeActivity : Activity() {
             role.optString("name") +
                 if (role.optInt("rank") >= 1000) L10n.t(R.string.belka_str_128) else ""
         }.toTypedArray()
-        val builder = AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_fmt_010, server.name)).setItems(items) { dialog, index ->
+        val builder = alertBuilder().setTitle(L10n.t(R.string.belka_fmt_010, server.name)).setItems(items) { dialog, index ->
             val role = roles[index]
             if (canEdit && role.optInt("rank") < 1000 && role.optInt("rank") < myRank) {
                 editRoleDialog(server, role) { show(server) }
@@ -1012,13 +1010,13 @@ class NativeActivity : Activity() {
                 val granted = role.optJSONObject("permissions")?.let { p ->
                     permissionDefs().filter { p.optBoolean(it.first) }.joinToString { it.second }
                 }.orEmpty().ifBlank { L10n.t(R.string.belka_str_130) }
-                AlertDialog.Builder(this).setTitle(role.optString("name")).setMessage(L10n.t(R.string.belka_fmt_043, granted))
-                    .setPositiveButton(L10n.t(R.string.belka_str_121), null).show()
+                alertBuilder().setTitle(role.optString("name")).setMessage(L10n.t(R.string.belka_fmt_043, granted))
+                    .setPositiveButton(L10n.t(R.string.belka_str_121), null).showThemed()
             }
             dialog.dismiss()
         }.setNegativeButton(L10n.t(R.string.belka_str_121), null)
         if (canEdit) builder.setNeutralButton(L10n.t(R.string.belka_str_131)) { _, _ -> editRoleDialog(server, null) { show(server) } }
-        builder.show()
+        builder.showThemed()
     }
 
     internal fun editRoleDialog(server: Page.Server, role: JSONObject?, done: () -> Unit) {
@@ -1062,10 +1060,10 @@ class NativeActivity : Activity() {
             }
         }.apply { setTextColor(BelkaStyle.danger) })
 
-        val dialog = AlertDialog.Builder(this)
+        val dialog = alertBuilder()
             .setTitle(role?.let { L10n.t(R.string.belka_fmt_012, it.optString("name")) } ?: L10n.t(R.string.belka_str_131))
             .setView(ScrollView(this).apply { addView(content) })
-            .setNegativeButton(L10n.t(R.string.belka_str_051), null).setPositiveButton(L10n.t(R.string.belka_str_143), null).show()
+            .setNegativeButton(L10n.t(R.string.belka_str_051), null).setPositiveButton(L10n.t(R.string.belka_str_143), null).showThemed()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val roleName = name.text.toString().trim()
             if (roleName.isBlank()) { name.error = L10n.t(R.string.belka_str_126); return@setOnClickListener }
@@ -1106,7 +1104,7 @@ class NativeActivity : Activity() {
     internal fun publicServersDialog() {
         request({ (it.get("/public-servers") as JSONArray).objects() }) { servers ->
             if (servers.isEmpty()) { toast(L10n.t(R.string.belka_str_101)); return@request }
-            AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_str_147))
+            alertBuilder().setTitle(L10n.t(R.string.belka_str_147))
                 .setItems(servers.map {
                     L10n.t(R.string.belka_fmt_902, it.optString("name"), it.optString("owner_name"), it.optInt("member_count")) +
                         if (it.optBoolean("joined")) L10n.t(R.string.belka_str_149) else ""
@@ -1128,7 +1126,7 @@ class NativeActivity : Activity() {
                             dialog.dismiss(); toast(L10n.t(R.string.belka_str_146)); show(Page.Directory(L10n.t(R.string.belka_str_094)))
                         }
                     }
-                }.setNegativeButton(L10n.t(R.string.belka_str_121), null).show()
+                }.setNegativeButton(L10n.t(R.string.belka_str_121), null).showThemed()
         }
     }
 
@@ -1145,7 +1143,7 @@ class NativeActivity : Activity() {
 
     internal fun badgePill(icon: String, label: String): View = text("$icon $label", 11, accent, bold = true).apply {
         letterSpacing = .06f
-        background = shape(BelkaStyle.mix(BelkaStyle.surface, accent, .18f), 12, accent)
+        background = shape(BelkaStyle.mix(BelkaStyle.surface, accent, .18f), BelkaStyle.RADIUS, accent)
         setPadding(dp(9), dp(6), dp(9), dp(6))
         layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6); bottomMargin = dp(6) }
     }
@@ -1277,11 +1275,11 @@ class NativeActivity : Activity() {
             }
             fullWidth(content, button(L10n.t(R.string.belka_str_170), primary = true) { dialog?.dismiss(); startDm(username) })
             if (relation == "friend") fullWidth(content, button(L10n.t(R.string.belka_str_171)) {
-                AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_str_172))
+                alertBuilder().setTitle(L10n.t(R.string.belka_str_172))
                     .setMessage(L10n.t(R.string.belka_fmt_044, username))
                     .setPositiveButton(L10n.t(R.string.belka_str_173)) { _, _ ->
                         request({ it.delete("/friends/$userId") }) { dialog?.dismiss(); show(page); toast(L10n.t(R.string.belka_str_174)) }
-                    }.setNegativeButton(L10n.t(R.string.belka_str_051), null).show()
+                    }.setNegativeButton(L10n.t(R.string.belka_str_051), null).showThemed()
             })
             if (relation == "search") fullWidth(content, button(L10n.t(R.string.belka_str_175)) {
                 request({ it.post("/friends/requests", obj("username" to username)) }) {
@@ -1322,23 +1320,23 @@ class NativeActivity : Activity() {
                         val rolesArray = ctx.optJSONArray("roles") ?: JSONArray()
                         val roles = (0 until rolesArray.length()).map { rolesArray.getJSONObject(it) }
                         val names = (listOf(L10n.t(R.string.belka_str_177)) + roles.map { it.optString("name") }).toTypedArray()
-                        AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_fmt_045, username)).setItems(names) { _, index ->
+                        alertBuilder().setTitle(L10n.t(R.string.belka_fmt_045, username)).setItems(names) { _, index ->
                             val roleId: Long? = if (index == 0) null else roles[index - 1].optLong("id")
                             request({ it.post("/servers/$serverId/members/$userId/role", obj("role_id" to roleId)) }) {
                                 toast(L10n.t(R.string.belka_str_178)); refresh()
                             }
-                        }.setNegativeButton(L10n.t(R.string.belka_str_051), null).show()
+                        }.setNegativeButton(L10n.t(R.string.belka_str_051), null).showThemed()
                     })
                 }
                 fun moderate(action: String, label: String, danger: Boolean) {
                     fullWidth(content, button(label, primary = !danger) {
-                        AlertDialog.Builder(this).setTitle(label)
+                        alertBuilder().setTitle(label)
                             .setMessage(L10n.t(R.string.belka_fmt_046, username))
                             .setPositiveButton(L10n.t(R.string.belka_str_179)) { _, _ ->
                                 request({ it.post("/servers/$serverId/members/$userId", obj("action" to action)) }) {
                                     toast(L10n.t(R.string.belka_str_180)); refresh()
                                 }
-                            }.setNegativeButton(L10n.t(R.string.belka_str_051), null).show()
+                            }.setNegativeButton(L10n.t(R.string.belka_str_051), null).showThemed()
                     }.apply { if (danger) setTextColor(BelkaStyle.danger) })
                 }
                 if (targetRoleText == "banned" && perms.optBoolean("ban") && canTouch) {
@@ -1396,9 +1394,9 @@ class NativeActivity : Activity() {
             }
         }
 
-        dialog = AlertDialog.Builder(this).setView(ScrollView(this).apply { addView(content) })
-            .setNegativeButton(L10n.t(R.string.belka_str_121), null).show()
-        dialog.window?.setBackgroundDrawable(InsetDrawable(shape(BelkaStyle.raised, 18, BelkaStyle.outline), dp(12)))
+        dialog = alertBuilder().setView(ScrollView(this).apply { addView(content) })
+            .setNegativeButton(L10n.t(R.string.belka_str_121), null).showThemed()
+        dialog.window?.setBackgroundDrawable(InsetDrawable(shape(BelkaStyle.raised, BelkaStyle.RADIUS, BelkaStyle.outline), dp(12)))
     }
 
     /** Диалог поверх чата: плавающая кнопка «Вернуться в звонок» мешает
@@ -1406,11 +1404,32 @@ class NativeActivity : Activity() {
     internal fun AlertDialog.Builder.showOverChat(): AlertDialog {
         val previous = returnButton?.visibility ?: View.GONE
         returnButton?.visibility = View.GONE
-        return show().apply { setOnDismissListener { returnButton?.visibility = previous } }
+        val dialog = create()
+        dialog.window?.setBackgroundDrawable(
+            android.graphics.drawable.InsetDrawable(
+                shape(BelkaStyle.raised, BelkaStyle.RADIUS, BelkaStyle.outline), dp(12),
+            ),
+        )
+        return dialog.apply { show(); setOnDismissListener { returnButton?.visibility = previous } }
+    }
+
+    /** Все диалоги перекрашиваются под текущую тему, а не остаются коричневыми. */
+    internal fun alertBuilder(): AlertDialog.Builder = AlertDialog.Builder(this)
+
+    /** Показ диалога с фоном текущей темы (не коричневым из XML). */
+    internal fun AlertDialog.Builder.showThemed(): AlertDialog {
+        val dialog = create()
+        dialog.window?.setBackgroundDrawable(
+            android.graphics.drawable.InsetDrawable(
+                shape(BelkaStyle.raised, BelkaStyle.RADIUS, BelkaStyle.outline), dp(12),
+            ),
+        )
+        dialog.showThemed()
+        return dialog
     }
 
     internal fun confirmDialog(title: String, message: String, action: () -> Unit) {
-        val dialog = AlertDialog.Builder(this).setTitle(title).setMessage(message)
+        val dialog = alertBuilder().setTitle(title).setMessage(message)
             .setPositiveButton(L10n.t(R.string.belka_str_179), null).setNegativeButton(L10n.t(R.string.belka_str_051), null).showOverChat()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { dialog.dismiss(); action() }
     }
@@ -1418,7 +1437,7 @@ class NativeActivity : Activity() {
     private fun requestWidget(parent: LinearLayout, title: String): LinearLayout =
         vertical().apply {
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = shape(BelkaStyle.surface, 14, BelkaStyle.outline)
+            background = shape(BelkaStyle.surface, BelkaStyle.RADIUS, BelkaStyle.outline)
             addView(text(title, 15, bold = true).apply {
                 setPadding(dp(2), 0, 0, dp(8))
             })
@@ -1441,7 +1460,7 @@ class NativeActivity : Activity() {
             invites.forEach { invite ->
                 val card = vertical().apply {
                     setPadding(dp(8), dp(8), dp(8), dp(8))
-                    background = shape(BelkaStyle.raised, 12, BelkaStyle.outline)
+                    background = shape(BelkaStyle.raised, BelkaStyle.RADIUS, BelkaStyle.outline)
                     val identityRow = horizontal()
                     identityRow.addView(avatar(invite.optString("username"), invite.optString("avatar_emoji"), BelkaIcon.FRIENDS, 40))
                     identityRow.addView(text(invite.optString("username"), 16, bold = true).apply {
@@ -1480,7 +1499,7 @@ class NativeActivity : Activity() {
             invites.forEach { invite ->
                 val card = vertical().apply {
                     setPadding(dp(8), dp(8), dp(8), dp(8))
-                    background = shape(BelkaStyle.raised, 12, BelkaStyle.outline)
+                    background = shape(BelkaStyle.raised, BelkaStyle.RADIUS, BelkaStyle.outline)
                     addView(text(
                         L10n.t(R.string.belka_fmt_room_invite, invite.optString("inviter_name"), invite.optString("conversation_name")),
                         14, bold = true,
@@ -1531,7 +1550,7 @@ class NativeActivity : Activity() {
             val room = active.place.id
             top.addView(iconButton(BelkaIcon.ADD, L10n.t(R.string.belka_str_203)) {
                 // Сначала список друзей с аватарками, затем ручной ввод ника.
-                AlertDialog.Builder(this@NativeActivity)
+                alertBuilder()
                     .setTitle(L10n.t(R.string.belka_str_203))
                     .setItems(arrayOf(
                         L10n.t(R.string.belka_str_call_add_friend),
@@ -1547,7 +1566,7 @@ class NativeActivity : Activity() {
                                 toast(L10n.t(R.string.belka_fmt_052, username))
                             }
                         }
-                    }.show()
+                    }.showThemed()
             })
         }
         if (active.place.kind == "dm") top.addView(iconButton(
@@ -1799,7 +1818,7 @@ class NativeActivity : Activity() {
         if (item.id <= 0 || !(item.own || isAdmin)) return false
         if (isFinishing || isDestroyed) return false
         val convId = (page as? Page.Chat)?.place?.id ?: return false
-        val dialog = AlertDialog.Builder(this)
+        val dialog = alertBuilder()
             .setTitle(L10n.t(R.string.belka_str_215))
             .setMessage(L10n.t(R.string.belka_str_216))
             .setPositiveButton(L10n.t(R.string.belka_str_173)) { _, _ ->
@@ -1809,7 +1828,7 @@ class NativeActivity : Activity() {
                 ) { reloadChat() }
             }
             .setNegativeButton(L10n.t(R.string.belka_str_051), null)
-            .show()
+            .showThemed()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(BelkaStyle.danger)
         return true
     }
@@ -1886,14 +1905,14 @@ class NativeActivity : Activity() {
     internal fun showUpdateDialog() {
         if (isFinishing || isDestroyed || updatePromptShown) return
         updatePromptShown = true
-        AlertDialog.Builder(this)
+        alertBuilder()
             .setTitle(L10n.t(R.string.belka_str_221))
             .setMessage(L10n.t(R.string.belka_fmt_019, updateLatestName, updateLatestCode, currentVersionName(), currentVersionCode()))
             .setPositiveButton(L10n.t(R.string.belka_str_222)) { _, _ -> startUpdateFlow() }
             .setNegativeButton(L10n.t(R.string.belka_str_223)) { _, _ ->
                 prefs.edit().putLong("updateDismissedCode", updateLatestCode).apply()
             }
-            .show()
+            .showThemed()
     }
 
     internal fun startUpdateFlow() {
@@ -1933,12 +1952,12 @@ class NativeActivity : Activity() {
             addView(bar)
             addView(status)
         }
-        val dialog = AlertDialog.Builder(this)
+        val dialog = alertBuilder()
             .setTitle(L10n.t(R.string.belka_fmt_057, updateLatestName))
             .setView(body)
             .setNegativeButton(L10n.t(R.string.belka_str_228)) { _, _ -> updateCancel = true }
             .setCancelable(false)
-            .show()
+            .showThemed()
         val dest = File(cacheDir, UpdateApkProvider.FILE_NAME)
         worker.execute {
             val result = runCatching {
@@ -2353,9 +2372,6 @@ class NativeActivity : Activity() {
                 val conversationId = data.optLong("conversation_id")
                 val here = (page as? Page.Chat)?.place?.id == conversationId
                 if (type != "message" || here) reloadChat()
-                if (type == "message" && page == Page.Call && calls?.place?.id == conversationId) {
-                    loadCallChatMessages(conversationId, calls?.place?.server)
-                }
                 if (type == "message") {
                     conversationActivity[conversationId] = data.optLong("created_at").takeIf { it > 0 }
                         ?: System.currentTimeMillis() / 1000
@@ -2561,7 +2577,7 @@ class NativeActivity : Activity() {
         val place = client.pending ?: return
         incomingId = place.id
         if (!client.outgoing) startRing()
-        incoming = AlertDialog.Builder(this)
+        incoming = alertBuilder()
             .setTitle(if (client.outgoing) L10n.t(R.string.belka_fmt_025, place.name) else L10n.t(R.string.belka_fmt_026, place.name))
             .setNegativeButton(if (client.outgoing) L10n.t(R.string.belka_str_228) else L10n.t(R.string.belka_str_201)) { _, _ -> client.decline() }
             .apply {
@@ -2570,7 +2586,7 @@ class NativeActivity : Activity() {
                     if (client.place != null) show(Page.Call, true)
                     if (!hasMic()) askMic()
                 }
-            }.setOnCancelListener { client.decline() }.show()
+            }.setOnCancelListener { client.decline() }.showThemed()
     }
 
     internal fun callPage() {
@@ -2594,45 +2610,6 @@ class NativeActivity : Activity() {
         peopleList = vertical().apply { setPadding(dp(10), dp(4), dp(10), dp(12)) }
         content.addView(ScrollView(this).apply { addView(peopleList) }, LinearLayout.LayoutParams(-1, 0, 0.45f))
 
-        // Чат прямо в интерфейсе звонка: в группу — в группу, в личку — в личку.
-        val callChatBox = vertical().apply {
-            addView(text(L10n.t(R.string.belka_str_call_chat), 12, BelkaStyle.muted).apply {
-                setPadding(dp(14), dp(4), dp(14), dp(2))
-            })
-            val chatList = ListView(this@NativeActivity).apply {
-                dividerHeight = 0
-                setStackFromBottom(true)
-                transcriptMode = ListView.TRANSCRIPT_MODE_NORMAL
-            }
-            val emptyChat = text("", 13, BelkaStyle.muted)
-            val holder = FrameLayout(this@NativeActivity).apply {
-                addView(chatList, FrameLayout.LayoutParams(-1, -1))
-                addView(emptyChat, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-            }
-            chatList.emptyView = emptyChat
-            addView(holder, LinearLayout.LayoutParams(-1, 0, 1f))
-            val composer = horizontal().apply { setPadding(dp(6), dp(4), dp(6), dp(4)) }
-            val draft = input(L10n.t(R.string.belka_str_208), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply { maxLines = 3 }
-            composer.addView(draft, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
-            composer.addView(iconButton(BelkaIcon.SEND, L10n.t(R.string.belka_str_212), primary = true) {
-                sendCallChat(destination.id, draft)
-            }, LinearLayout.LayoutParams(dp(48), dp(48)))
-            addView(composer)
-        }
-        content.addView(callChatBox, LinearLayout.LayoutParams(-1, 0, 0.55f))
-        callChatAdapter = object : ArrayAdapter<ChatMessage>(this, android.R.layout.simple_list_item_1) {
-            override fun isEnabled(position: Int) = false
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
-                ((convertView as? MessageBubble) ?: MessageBubble()).apply { bind(requireNotNull(getItem(position))) }
-        }
-        callChatView = callChatBox.findViewById<ListView>(android.R.id.list) ?: run {
-            // ListView без id: берём второй ребёнок контейнера чата.
-            (callChatBox.getChildAt(1) as? FrameLayout)?.getChildAt(0) as? ListView
-        }
-        messageAdapter = callChatAdapter
-        messageView = callChatView
-        loadCallChatMessages(destination.id, destination.server)
-
         val bar = dock()
         micButton = button("") { if (hasMic()) client.toggleMic() else askMic() }
         earsButton = button("") { client.toggleDeafen() }
@@ -2652,48 +2629,6 @@ class NativeActivity : Activity() {
         startCallTicker()
     }
 
-    internal fun loadCallChatMessages(room: Long, server: Long?) {
-        val person = identity ?: return
-        val adapter = callChatAdapter ?: return
-        request({ api ->
-            (api.get("/conversations/$room/messages") as JSONArray).objects().map { row ->
-                val decrypted = runCatching { person.decrypt(row) }.getOrElse { "" }
-                val (text, reply, replyToId) = unwrapReply(decrypted)
-                ChatMessage(
-                    userLabel(row), text, row.optLong("created_at"), row.optLong("user_id") == person.id,
-                    row.optLong("user_id"), roleColorOf(row), server, row.optLong("id"),
-                    authorEmoji = row.optString("avatar_emoji"),
-                    reactions = row.optJSONArray("reactions")?.objects().orEmpty(),
-                    replyPreview = reply, replyToId = replyToId,
-                )
-            }
-        }) { messages ->
-            if (page == Page.Call && calls?.place?.id == room) {
-                adapter.setNotifyOnChange(false)
-                adapter.clear()
-                adapter.addAll(messages)
-                adapter.notifyDataSetChanged()
-                callChatView?.setSelection(adapter.count - 1)
-            }
-        }
-    }
-
-    internal fun sendCallChat(room: Long, draft: EditText) {
-        val person = identity ?: return
-        val value = draft.text.toString().trim()
-        if (value.isBlank()) return
-        if (value.codePointCount(0, value.length) > network.limit) {
-            toast(L10n.t(R.string.belka_fmt_014, network.limit)); return
-        }
-        draft.text.clear()
-        request({ api ->
-            val keys = api.get("/conversations/$room/keys") as JSONArray
-            api.post("/conversations/$room/messages", obj("payload" to person.encrypt(room, value, keys)))
-        }, onError = { toast(it.message) }) {
-            loadCallChatMessages(room, calls?.place?.server)
-        }
-    }
-
     /** Список друзей с аватарками — общий для добавления в звонок и в группу. */
     internal fun friendPicker(title: String, excludeIds: Set<Long> = emptySet(), onPick: (JSONObject) -> Unit) {
         request({ (it.get("/friends") as JSONArray).objects() }) { friends ->
@@ -2701,7 +2636,7 @@ class NativeActivity : Activity() {
             val body = vertical().apply { setPadding(dp(12), dp(4), dp(12), dp(4)) }
             val scroll = ScrollView(this).apply { addView(body) }
             lateinit var picker: AlertDialog
-            picker = AlertDialog.Builder(this).setTitle(title)
+            picker = alertBuilder().setTitle(title)
                 .setView(scroll).setNegativeButton(L10n.t(R.string.belka_str_121), null).create()
             friends.forEach { friend ->
                 if (friend.optLong("id") in excludeIds) return@forEach
@@ -2720,7 +2655,7 @@ class NativeActivity : Activity() {
                 }
                 body.addView(row, LinearLayout.LayoutParams(-1, -2))
             }
-            picker.show()
+            picker.showThemed()
         }
     }
 
@@ -2927,12 +2862,12 @@ class NativeActivity : Activity() {
                 content.addView(divider().apply { setPadding(0, dp(8), 0, 0) })
             }
             // Кнопки «Закрыть» нет: диалог закрывается тапом мимо и кнопкой назад.
-            val dialog = AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_str_291))
+            val dialog = alertBuilder().setTitle(L10n.t(R.string.belka_str_291))
                 .setView(ScrollView(this).apply { addView(content) })
                 .setCancelable(true).create()
-            dialog.show()
+            dialog.showThemed()
             dialog.window?.setBackgroundDrawable(
-                InsetDrawable(shape(BelkaStyle.raised, 18, BelkaStyle.outline), dp(12)),
+                InsetDrawable(shape(BelkaStyle.raised, BelkaStyle.RADIUS, BelkaStyle.outline), dp(12)),
             )
         }
     }
@@ -2953,7 +2888,7 @@ class NativeActivity : Activity() {
             addView(text(L10n.t(R.string.belka_str_303), 12, BelkaStyle.muted).apply { setPadding(0, dp(8), 0, 0) })
             addView(body)
         }
-        AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_str_304)).setView(form)
+        alertBuilder().setTitle(L10n.t(R.string.belka_str_304)).setView(form)
             .setPositiveButton(L10n.t(R.string.belka_str_305)) { _, _ ->
                 val textBody = body.text.toString().trim()
                 if (textBody.isBlank()) { toast(L10n.t(R.string.belka_str_306)); return@setPositiveButton }
@@ -2966,7 +2901,7 @@ class NativeActivity : Activity() {
                 }) {
                     toast(L10n.t(R.string.belka_str_307)); patchNotes()
                 }
-            }.setNegativeButton(L10n.t(R.string.belka_str_051), null).show()
+            }.setNegativeButton(L10n.t(R.string.belka_str_051), null).showThemed()
     }
 
     internal fun editPatchNote(id: Long, current: String) {
@@ -2975,14 +2910,14 @@ class NativeActivity : Activity() {
             setSelection(current.length)
             minLines = 6
         }
-        AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_str_308)).setView(dialogBody(field))
+        alertBuilder().setTitle(L10n.t(R.string.belka_str_308)).setView(dialogBody(field))
             .setPositiveButton(L10n.t(R.string.belka_str_143)) { _, _ ->
                 val body = field.text.toString().trim()
                 if (body.isBlank()) { toast(L10n.t(R.string.belka_str_306)); return@setPositiveButton }
                 request({ it.post("/patch-notes/$id", obj("body" to body)) }) {
                     toast(L10n.t(R.string.belka_str_309)); patchNotes()
                 }
-            }.setNegativeButton(L10n.t(R.string.belka_str_051), null).show()
+            }.setNegativeButton(L10n.t(R.string.belka_str_051), null).showThemed()
     }
 
     internal fun configureTotp() {
@@ -3001,7 +2936,7 @@ class NativeActivity : Activity() {
             } else {
                 request({ it.post("/me/totp", obj("login_secret" to secret, "action" to "prepare")) as JSONObject }) { setup ->
                     val token = setup.getString("secret")
-                    AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_str_313))
+                    alertBuilder().setTitle(L10n.t(R.string.belka_str_313))
                         .setMessage(L10n.t(R.string.belka_fmt_059, token))
                         .setPositiveButton(L10n.t(R.string.belka_str_314)) { _, _ ->
                             prompt(L10n.t(R.string.belka_str_315)) { code ->
@@ -3012,7 +2947,7 @@ class NativeActivity : Activity() {
                                     toast(L10n.t(R.string.belka_str_316))
                                 }
                             }
-                        }.setNegativeButton(L10n.t(R.string.belka_str_051), null).show()
+                        }.setNegativeButton(L10n.t(R.string.belka_str_051), null).showThemed()
                 }
             }
         }
@@ -3020,10 +2955,10 @@ class NativeActivity : Activity() {
 
     internal fun promptSecret(label: String, onSave: (String) -> Unit) {
         val field = input(label, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        AlertDialog.Builder(this).setTitle(label).setView(dialogBody(field))
+        alertBuilder().setTitle(label).setView(dialogBody(field))
             .setPositiveButton(L10n.t(R.string.belka_str_314)) { _, _ ->
                 field.text.toString().takeIf(String::isNotEmpty)?.let(onSave)
-            }.setNegativeButton(L10n.t(R.string.belka_str_051), null).show()
+            }.setNegativeButton(L10n.t(R.string.belka_str_051), null).showThemed()
     }
 
     internal fun saveSession() {
@@ -3062,8 +2997,8 @@ class NativeActivity : Activity() {
                 }
             })
         }
-        AlertDialog.Builder(this).setTitle(member.optString("username")).setView(body)
-            .setPositiveButton(L10n.t(R.string.belka_str_180), null).show()
+        alertBuilder().setTitle(member.optString("username")).setView(body)
+            .setPositiveButton(L10n.t(R.string.belka_str_180), null).showThemed()
     }
 
     internal fun donations() {
@@ -3084,7 +3019,7 @@ class NativeActivity : Activity() {
         val methods = vertical()
         content.addView(methods)
         val scroll = ScrollView(this).apply { addView(content) }
-        val dialog = AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_str_323)).setView(scroll)
+        val dialog = alertBuilder().setTitle(L10n.t(R.string.belka_str_323)).setView(scroll)
             .setNegativeButton(L10n.t(R.string.belka_str_121), null).create()
 
         fun pay(template: String) {
@@ -3101,7 +3036,7 @@ class NativeActivity : Activity() {
 
         fun row(label: String, detail: String, icon: BelkaIcon, enabled: Boolean, action: () -> Unit) {
             val method = horizontal().apply {
-                background = touch(Color.TRANSPARENT, 10)
+                background = touch(Color.TRANSPARENT, BelkaStyle.RADIUS)
                 setPadding(0, dp(6), dp(4), dp(6))
                 isEnabled = enabled
                 alpha = if (enabled) 1f else .55f
@@ -3158,7 +3093,7 @@ class NativeActivity : Activity() {
             content.addView(row)
         }
         if (isAdmin) fullWidth(content, button(L10n.t(R.string.belka_str_342)) { editDonation(data, dialog) })
-        dialog.show()
+        dialog.showThemed()
         dialog.window?.apply {
             setBackgroundDrawable(InsetDrawable(shape(BelkaStyle.raised, 14, BelkaStyle.outline), dp(12)))
             setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
@@ -3180,9 +3115,9 @@ class NativeActivity : Activity() {
             setText(current)
             content.addView(this)
         }
-        val edit = AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_str_342))
+        val edit = alertBuilder().setTitle(L10n.t(R.string.belka_str_342))
             .setView(ScrollView(this).apply { addView(content) })
-            .setNegativeButton(L10n.t(R.string.belka_str_051), null).setPositiveButton(L10n.t(R.string.belka_str_143), null).show()
+            .setNegativeButton(L10n.t(R.string.belka_str_051), null).setPositiveButton(L10n.t(R.string.belka_str_143), null).showThemed()
         edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { button ->
             val settings = obj(
                 "url" to field.text.toString().trim(),
@@ -3212,19 +3147,19 @@ class NativeActivity : Activity() {
             row.optString("status") == "pending"
         } }) { rows ->
             if (rows.isEmpty()) { toast(L10n.t(R.string.belka_str_346)); return@request }
-            AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_str_347))
+            alertBuilder().setTitle(L10n.t(R.string.belka_str_347))
                 .setItems(rows.map { row ->
                     val kind = if (row.optString("kind") == "sponsor") L10n.t(R.string.belka_str_327) else L10n.t(R.string.belka_str_348)
                     "$kind · ${row.optString("username")} · ${row.optString("url")}"
                 }.toTypedArray()) { _, index ->
                     val row = rows[index]
                     val kind = if (row.optString("kind") == "sponsor") L10n.t(R.string.belka_str_327) else L10n.t(R.string.belka_str_348)
-                    AlertDialog.Builder(this).setTitle(kind)
+                    alertBuilder().setTitle(kind)
                         .setMessage("${row.optString("username")}\n${row.optString("url")}\n${row.optString("note")}")
                         .setPositiveButton(L10n.t(R.string.belka_str_349)) { _, _ -> reviewRequest(row.getLong("id"), true) }
                         .setNeutralButton(L10n.t(R.string.belka_str_201)) { _, _ -> reviewRequest(row.getLong("id"), false) }
-                        .setNegativeButton(L10n.t(R.string.belka_str_121), null).show()
-                }.setNegativeButton(L10n.t(R.string.belka_str_121), null).show()
+                        .setNegativeButton(L10n.t(R.string.belka_str_121), null).showThemed()
+                }.setNegativeButton(L10n.t(R.string.belka_str_121), null).showThemed()
         }
     }
 
@@ -3243,7 +3178,7 @@ class NativeActivity : Activity() {
             toast(L10n.t(R.string.belka_str_352))
             return
         }
-        AlertDialog.Builder(this).setTitle(L10n.t(R.string.belka_fmt_030, target.label))
+        alertBuilder().setTitle(L10n.t(R.string.belka_fmt_030, target.label))
             .setMessage(
                 L10n.t(R.string.belka_fmt_031, network.label, target.label) +
                     L10n.t(R.string.belka_str_353) +
@@ -3254,7 +3189,7 @@ class NativeActivity : Activity() {
                 calls?.hangup()
                 connectTransport(target)
             }
-            .setNegativeButton(L10n.t(R.string.belka_fmt_033, network.label), null).show()
+            .setNegativeButton(L10n.t(R.string.belka_fmt_033, network.label), null).showThemed()
     }
 
     internal fun switchNetwork() = switchNetworkTo(otherNetwork())
@@ -3509,9 +3444,9 @@ class NativeActivity : Activity() {
         textSize = 15f
         setTextColor(BelkaStyle.ink)
         setHintTextColor(BelkaStyle.muted)
-        background = shape(BelkaStyle.background, 12, BelkaStyle.outline)
+        background = shape(BelkaStyle.background, BelkaStyle.RADIUS, BelkaStyle.outline)
         setOnFocusChangeListener { _, focused ->
-            background = shape(BelkaStyle.background, 12, if (focused) accent else BelkaStyle.outline)
+            background = shape(BelkaStyle.background, BelkaStyle.RADIUS, if (focused) accent else BelkaStyle.outline)
         }
         minHeight = dp(48)
         setPadding(dp(13), dp(9), dp(13), dp(9))
@@ -3533,7 +3468,8 @@ class NativeActivity : Activity() {
                 arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
                 intArrayOf(BelkaStyle.mix(foreground, if (primary) accent else BelkaStyle.raised, .45f), foreground),
             ))
-            background = if (primary) touch(accent, 12) else touch(BelkaStyle.raised, 12, BelkaStyle.outline)
+            background = if (primary) touch(BelkaStyle.brighter(accent), BelkaStyle.RADIUS)
+                else touch(BelkaStyle.brighter(BelkaStyle.raised, .35f), BelkaStyle.RADIUS, BelkaStyle.outline)
             icon?.let { setCompoundDrawablesRelative(it.drawable(foreground, dp(18)), null, null, null) }
             compoundDrawablePadding = dp(8)
             minimumHeight = 0
@@ -3565,7 +3501,7 @@ class NativeActivity : Activity() {
     }
 
     internal fun card() = vertical().apply {
-        background = shape(BelkaStyle.surface, 18, BelkaStyle.outline)
+        background = shape(BelkaStyle.surface, BelkaStyle.RADIUS, BelkaStyle.outline)
         setPadding(dp(16), dp(14), dp(16), dp(14))
     }
 
@@ -3580,7 +3516,7 @@ class NativeActivity : Activity() {
     }
 
     internal fun dock() = horizontal().apply {
-        background = shape(BelkaStyle.surface, 0)
+        background = shape(BelkaStyle.surface, BelkaStyle.RADIUS)
         setPadding(dp(12), dp(8), dp(12), dp(8))
     }
 
@@ -3601,7 +3537,7 @@ class NativeActivity : Activity() {
                 else if (!active) { history.clear(); show(Page.Directory(tab)) }
             }.apply {
                 val ink = if (active) onColor(accent) else BelkaStyle.muted
-                background = touch(if (active) accent else Color.TRANSPARENT, 12)
+                background = touch(if (active) accent else Color.TRANSPARENT, BelkaStyle.RADIUS)
                 setTextColor(ink)
                 setCompoundDrawables(null, icon.drawable(ink, dp(20)), null, null)
                 compoundDrawablePadding = dp(3)
@@ -3635,7 +3571,7 @@ class NativeActivity : Activity() {
     }
 
     internal fun networkChip() = text(network.label, 12, BelkaStyle.ink, bold = true).apply {
-        background = shape(BelkaStyle.raised, 12, BelkaStyle.outline)
+        background = shape(BelkaStyle.raised, BelkaStyle.RADIUS, BelkaStyle.outline)
         setPadding(dp(9), dp(5), dp(9), dp(5))
     }
 
@@ -3776,7 +3712,7 @@ class NativeActivity : Activity() {
 
     internal inner class DirectoryTile : FrameLayout(this@NativeActivity) {
         private val row = horizontal().apply {
-            background = shape(BelkaStyle.surface, 14, BelkaStyle.outline)
+            background = shape(BelkaStyle.surface, BelkaStyle.RADIUS, BelkaStyle.outline)
             setPadding(dp(10), dp(10), dp(11), dp(10))
             minimumHeight = dp(66)
         }
@@ -3785,7 +3721,7 @@ class NativeActivity : Activity() {
         private val unread = text("", 12, onColor(accent), bold = true).apply {
             gravity = Gravity.CENTER
             visibility = View.GONE
-            background = shape(accent, 10, keepRound = true)
+            background = shape(accent, BelkaStyle.RADIUS)
             setPadding(dp(7), dp(2), dp(7), dp(2))
         }
         private var avatarView: View? = null
@@ -3820,21 +3756,16 @@ class NativeActivity : Activity() {
     }
 
     internal inner class MessageBubble : FrameLayout(this@NativeActivity) {
-        private val authorRow = horizontal().apply {
-            visibility = View.GONE
-            setPadding(dp(12), dp(4), dp(12), dp(0))
-        }
+        // Аватарка — отдельный микробаббл рядом с сообщением: справа у меня,
+        // слева у собеседника. Время — внутри самого бабла, как в SMS.
         private val authorAvatar = text("", 14, bold = true).apply {
             gravity = Gravity.CENTER
-            background = shape(BelkaStyle.raised, 10, BelkaStyle.outline, keepRound = true)
+            background = shape(BelkaStyle.raised, 10, BelkaStyle.outline)
             setPadding(dp(4), dp(2), dp(4), dp(2))
         }
-        private val authorName = text("", 11, bold = true).apply {
-            setPadding(dp(6), 0, 0, 0)
-        }
-        private val footer = text("", 10, BelkaStyle.muted).apply {
+        private val timeView = text("", 9, BelkaStyle.muted).apply {
             gravity = Gravity.END
-            setPadding(dp(12), dp(2), dp(12), dp(5))
+            setPadding(dp(12), dp(0), dp(12), dp(4))
         }
         private val message = text("", 15).apply {
             setPadding(dp(12), dp(8), dp(12), dp(8))
@@ -3879,24 +3810,25 @@ class NativeActivity : Activity() {
             visibility = View.GONE
             setPadding(dp(6), dp(2), dp(6), dp(2))
         }
-        private val bubble = vertical().apply {
-            authorRow.addView(authorAvatar, LinearLayout.LayoutParams(dp(24), dp(24)))
-            authorRow.addView(authorName, LinearLayout.LayoutParams(-2, -2))
-            addView(authorRow); addView(replyQuote); addView(message); addView(inviteButton)
-            addView(voiceRow); addView(fileCard); addView(reactionRow)
-            // Внизу бабла: имя автора (только первое в стопке) и время.
-            addView(footer)
+        private val content = vertical().apply {
+            addView(replyQuote); addView(message); addView(inviteButton)
+            addView(voiceRow); addView(fileCard); addView(reactionRow); addView(timeView)
+        }
+        private val bubble = horizontal().apply {
+            gravity = Gravity.START
+            addView(content)
         }
         private val alignment = LayoutParams(-2, -2)
 
         init {
             setPadding(0, dp(5), 0, dp(5))
+            bubble.addView(authorAvatar, 0, LinearLayout.LayoutParams(dp(26), dp(26)).apply { gravity = Gravity.BOTTOM })
             addView(bubble, alignment)
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val max = (MeasureSpec.getSize(widthMeasureSpec) * .84f).toInt().coerceAtMost(dp(560))
-            footer.maxWidth = max
+            content.maxWidth = max
             message.maxWidth = max
             replyQuote.maxWidth = max
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -3906,28 +3838,25 @@ class NativeActivity : Activity() {
             val edge = if (item.own) Gravity.END else Gravity.START
             alignment.gravity = edge
             bubble.gravity = edge
-            // Аватарка-эмодзи и имя автора — только у первого сообщения стопки,
-            // внутри бабла, чтобы было видно, кто пишет.
+            // Порядок: у своих — бабл слева, аватарка справа; у чужих — наоборот.
+            bubble.removeAllViews()
+            if (item.own) { bubble.addView(content); bubble.addView(authorAvatar) }
+            else { bubble.addView(authorAvatar); bubble.addView(content) }
             val position = messageAdapter?.getPosition(item) ?: -1
             val previous = if (position > 0) messageAdapter?.getItem(position - 1) else null
             // Стопка — любые подряд сообщения одного автора, без привязки к минуте.
             val grouped = previous != null && previous.userId == item.userId && item.userId > 0 &&
                 previous.id > 0 && item.id > 0 && item.replyToId == null &&
                 previous.replyToId == null
-            // Ника над сообщениями больше нет: время и дата живут внизу бабла.
             val showAuthor = !grouped && item.author.isNotBlank()
-            authorRow.visibility = if (showAuthor) View.VISIBLE else View.GONE
+            authorAvatar.visibility = if (showAuthor) View.VISIBLE else View.INVISIBLE
             if (showAuthor) {
                 val emoji = item.authorEmoji.trim()
-                authorAvatar.text = emoji.ifBlank {
-                    item.author.take(1).uppercase()
-                }
-                authorName.text = item.author
-                authorName.setTextColor(item.authorColor)
+                authorAvatar.text = emoji.ifBlank { item.author.take(1).uppercase() }
             }
-            footer.text = if (item.timestamp > 0)
-                SimpleDateFormat("HH:mm · dd.MM", Locale.getDefault()).format(Date(item.timestamp * 1000)) else ""
-            footer.visibility = if (item.timestamp > 0) View.VISIBLE else View.GONE
+            timeView.text = if (item.timestamp > 0)
+                SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(item.timestamp * 1000)) else ""
+            timeView.visibility = if (item.timestamp > 0 && !grouped) View.VISIBLE else View.GONE
             setPadding(0, if (grouped) dp(1) else dp(5), 0, dp(1))
             replyQuote.text = item.replyPreview.orEmpty()
             replyQuote.visibility = if (item.replyPreview == null) View.GONE else View.VISIBLE
@@ -3970,7 +3899,7 @@ class NativeActivity : Activity() {
                         // Меню остаётся открытым после постановки реакции: можно
                         // навешать несколько разных эмодзи на одно сообщение.
                         fun showPicker() {
-                            AlertDialog.Builder(this@NativeActivity)
+                            alertBuilder()
                                 .setTitle(L10n.t(R.string.belka_str_react))
                                 .setMessage(L10n.t(R.string.belka_str_react_hint))
                                 .setItems(emojis) { _, selected ->
@@ -4003,14 +3932,14 @@ class NativeActivity : Activity() {
                     }
                 }
                 if (actions.isNotEmpty()) {
-                    AlertDialog.Builder(this@NativeActivity)
+                    alertBuilder()
                         .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
                         .setNegativeButton(L10n.t(R.string.belka_str_051), null)
                         .showOverChat()
                 }
                 true
             }
-            bubble.setOnLongClickListener(onLongMessage)
+            content.setOnLongClickListener(onLongMessage)
             setOnLongClickListener(onLongMessage)
             message.setOnLongClickListener(onLongMessage)
             voicePlay.setOnLongClickListener(onLongMessage)
@@ -4056,7 +3985,7 @@ class NativeActivity : Activity() {
                 voicePlay.setOnClickListener { playVoiceMessage(voiceId, item.id, voicePlay, item.own) }
                 if (played) {
                     // дальше card-логика ниже не нужна для голосовых
-                    message.background = shape(
+                    content.background = shape(
                         if (item.own) BelkaStyle.mix(BelkaStyle.surface, accent, .12f) else BelkaStyle.surface,
                         14, if (item.own) BelkaStyle.mix(BelkaStyle.outline, accent, .34f) else BelkaStyle.outline,
                     )
@@ -4080,7 +4009,7 @@ class NativeActivity : Activity() {
                         .onFailure { toast(L10n.t(R.string.belka_str_371)) }
                 }
             }
-            message.background = shape(
+            content.background = shape(
                 if (item.own) BelkaStyle.mix(BelkaStyle.surface, accent, .12f) else BelkaStyle.surface,
                 14, if (item.own) BelkaStyle.mix(BelkaStyle.outline, accent, .34f) else BelkaStyle.outline,
             )
@@ -4203,9 +4132,9 @@ class NativeActivity : Activity() {
 
     internal fun prompt(label: String, onSave: (String) -> Unit) {
         val field = input(label)
-        AlertDialog.Builder(this).setTitle(label).setView(dialogBody(field))
+        alertBuilder().setTitle(label).setView(dialogBody(field))
             .setPositiveButton(L10n.t(R.string.belka_str_180)) { _, _ -> field.text.toString().trim().takeIf(String::isNotEmpty)?.let(onSave) }
-            .setNegativeButton(L10n.t(R.string.belka_str_051), null).show()
+            .setNegativeButton(L10n.t(R.string.belka_str_051), null).showThemed()
     }
     internal fun toast(value: String?) {
         val text = value?.takeIf(String::isNotBlank) ?: return

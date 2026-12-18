@@ -488,5 +488,8 @@
     <string name="belka_theme_green">森林绿</string>
     <string name="belka_theme_plum">梅紫</string>
     <string name="belka_str_geometry">方形按钮</string>
-    <string name="belka_str_call_chat">通话聊天</string>
+    <string name="belka_accent_red">红色</string>
+    <string name="belka_accent_teal">青色</string>
+    <string name="belka_accent_lime">青柠绿</string>
+    <string name="belka_accent_orange">CS 1.6 琥珀</string>
 </resources>

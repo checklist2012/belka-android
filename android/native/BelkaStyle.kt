@@ -9,6 +9,9 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 
 internal object BelkaStyle {
+    // Единый радиус: все поверхностидолжны использовать одно значение; квадратная тема
+    // обнуляет его через corner() в NativeActivity.
+    const val RADIUS = 12
     // Палитра меняется в настройках: храним индекс темы и подставляем цвета.
     var background = 0xff110e0d.toInt()
     var surface = 0xff1a1513.toInt()
@@ -26,7 +29,7 @@ internal object BelkaStyle {
         Theme(0xff110e0d.toInt(), 0xff1a1513.toInt(), 0xff241d1a.toInt(), 0xff392f2a.toInt(), 0xfff6efeb.toInt(), 0xffc2b1a7.toInt()),
         Theme(0xff101214.toInt(), 0xff191c1f.toInt(), 0xff22262a.toInt(), 0xff363c42.toInt(), 0xfff0f2f4.toInt(), 0xffb6bcc4.toInt()),
         Theme(0xff0c1220.toInt(), 0xff131c2e.toInt(), 0xff1b2740.toInt(), 0xff2b3d5e.toInt(), 0xffeef3ff.toInt(), 0xffb2c0dc.toInt()),
-        Theme(0xff0d1510.toInt(), 0xff141e17.toInt(), 0xff1c2a21.toInt(), 0xff2c4033.toInt(), 0xfff0f7f1.toInt(), 0xffb2c6b6.toInt()),
+        Theme(0xff171f1b.toInt(), 0xff1e2923.toInt(), 0xff27352d.toInt(), 0xff3a4a40.toInt(), 0xfff0f7f1.toInt(), 0xffb2c6b6.toInt()),
         Theme(0xff160e17.toInt(), 0xff201722.toInt(), 0xff2b1f2e.toInt(), 0xff432f47.toInt(), 0xfff8f0fa.toInt(), 0xffcbb6d0.toInt()),
     )
 
@@ -42,6 +45,8 @@ internal object BelkaStyle {
     val danger = 0xffffa6b0.toInt()
     val dangerSurface = 0xff48232e.toInt()
     val online = 0xffa4d5a5.toInt()
+
+    fun brighter(color: Int, amount: Float = .14f): Int = mix(color, Color.WHITE, amount)
 
     fun mix(base: Int, tint: Int, amount: Float): Int {
         fun blend(from: Int, to: Int) = (from + (to - from) * amount).toInt()

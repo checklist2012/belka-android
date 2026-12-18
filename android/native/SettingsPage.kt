@@ -116,7 +116,11 @@ import org.json.JSONObject
         val swatches = listOf(L10n.t(R.string.belka_str_266) to Color.WHITE, L10n.t(R.string.belka_str_267) to 0xffc7d2fe.toInt(),
             L10n.t(R.string.belka_str_268) to 0xff7dd3fc.toInt(), L10n.t(R.string.belka_str_269) to 0xff86efac.toInt(),
             L10n.t(R.string.belka_str_270) to 0xfffcd34d.toInt(), L10n.t(R.string.belka_str_271) to 0xffffb4a2.toInt(),
-            L10n.t(R.string.belka_str_272) to 0xfff9a8d4.toInt(), L10n.t(R.string.belka_str_273) to 0xffc4b5fd.toInt())
+            L10n.t(R.string.belka_str_272) to 0xfff9a8d4.toInt(), L10n.t(R.string.belka_str_273) to 0xffc4b5fd.toInt(),
+            L10n.t(R.string.belka_accent_red) to 0xfffca5a5.toInt(),
+            L10n.t(R.string.belka_accent_teal) to 0xff5eead4.toInt(),
+            L10n.t(R.string.belka_accent_lime) to 0xffbef264.toInt(),
+            L10n.t(R.string.belka_accent_orange) to 0xffffb000.toInt())
         for (pair in swatches.chunked(4)) {
             val colors = horizontal()
             for ((label, color) in pair) {
@@ -142,7 +146,7 @@ import org.json.JSONObject
             appearance.addView(colors)
         }
         // Фон интерфейса: тёмные палитры разных оттенков.
-        appearance.addView(text(L10n.t(R.string.belka_str_bg_theme), 15).apply { setPadding(0, dp(6), 0, 0) })
+        appearance.addView(text(L10n.t(R.string.belka_str_bg_theme), 15).apply { setPadding(0, dp(2), 0, dp(2)) })
         val themes = listOf(
             L10n.t(R.string.belka_theme_brown), L10n.t(R.string.belka_theme_graphite),
             L10n.t(R.string.belka_theme_blue), L10n.t(R.string.belka_theme_green),

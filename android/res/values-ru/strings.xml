@@ -488,5 +488,8 @@
     <string name="belka_theme_green">Лес</string>
     <string name="belka_theme_plum">Слива</string>
     <string name="belka_str_geometry">Квадратные кнопки</string>
-    <string name="belka_str_call_chat">Чат звонка</string>
+    <string name="belka_accent_red">Красный</string>
+    <string name="belka_accent_teal">Бирюзовый</string>
+    <string name="belka_accent_lime">Лаймовый</string>
+    <string name="belka_accent_orange">Янтарь CS 1.6</string>
 </resources>
