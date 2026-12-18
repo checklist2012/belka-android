@@ -86,7 +86,6 @@ class NativeActivity : Activity() {
     internal var callLabel: TextView? = null
     internal var ringtone: android.media.MediaPlayer? = null
     internal var notifPlayer: android.media.MediaPlayer? = null
-    internal var rootFrame: FrameLayout? = null
     internal var rtcConfig: JSONObject = JSONObject()
     internal var yggWatchdogStarted = false
     internal var yggWatchdogAttempt = 0
@@ -168,7 +167,6 @@ class NativeActivity : Activity() {
     internal var loadingOlderMessages = false
     internal var settingsScroll: ScrollView? = null
     internal var accent = Color.WHITE
-    internal val clock by lazy { android.text.format.DateFormat.getTimeFormat(this) }
     // Resolve localized labels only when used: Activity fields are initialized
     // before L10n.app is assigned, which previously produced empty labels.
     internal fun permissionDefs() = listOf(
@@ -2362,6 +2360,7 @@ class NativeActivity : Activity() {
                 toast(L10n.t(R.string.belka_str_room_invite_received))
             }
             "audio_error" -> toast(L10n.t(R.string.belka_str_235))
+            "call_busy" -> toast(data.optString("message"))
             "voice_error", "call_error", "voice_key_error" -> toast(data.optString("message"))
             "message_deleted" -> {
                 // Голосовое дослушано/отменено: сервер удалил само сообщение.
@@ -2551,7 +2550,7 @@ class NativeActivity : Activity() {
     }
 
     /** Список друзей с аватарками — общий для добавления в звонок и в группу. */
-    internal fun friendPicker(title: String, onPick: (JSONObject) -> Unit) {
+    internal fun friendPicker(title: String, excludeIds: Set<Long> = emptySet(), onPick: (JSONObject) -> Unit) {
         request({ (it.get("/friends") as JSONArray).objects() }) { friends ->
             if (friends.isEmpty()) { toast(L10n.t(R.string.belka_str_093)); return@request }
             val body = vertical().apply { setPadding(dp(12), dp(4), dp(12), dp(4)) }
@@ -2560,6 +2559,7 @@ class NativeActivity : Activity() {
             picker = AlertDialog.Builder(this).setTitle(title)
                 .setView(scroll).setNegativeButton(L10n.t(R.string.belka_str_121), null).create()
             friends.forEach { friend ->
+                if (friend.optLong("id") in excludeIds) return@forEach
                 val name = friend.optString("display_name").ifBlank { friend.optString("username") }
                 val row = horizontal().apply {
                     setPadding(dp(8), dp(8), dp(8), dp(8))
@@ -2580,7 +2580,10 @@ class NativeActivity : Activity() {
     }
 
     internal fun inviteFriendToCall(client: Calls) {
-        friendPicker(L10n.t(R.string.belka_str_call_add_friend)) { friend ->
+        // Уже участвующих в звонке не показываем: сервер всё равно отклонит,
+        // а старый клиент из-за call_error выходил из своего же звонка.
+        val inCall = client.members.map { it.optLong("user_id") }.toSet() + listOfNotNull(identity?.id)
+        friendPicker(L10n.t(R.string.belka_str_call_add_friend), inCall) { friend ->
             client.addFriendToCall(friend.optString("username"))
         }
     }
@@ -3546,7 +3549,6 @@ class NativeActivity : Activity() {
 
     internal fun frame(content: View, footer: View? = null, returnSpace: View? = null) {
         val frame = FrameLayout(this).apply { setBackgroundColor(BelkaStyle.background) }
-        rootFrame = frame
         if (Build.VERSION.SDK_INT >= 30) frame.setOnApplyWindowInsetsListener { view, insets ->
             val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() or
                 android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.ime())
@@ -3653,7 +3655,6 @@ class NativeActivity : Activity() {
     }
 
     internal inner class MessageBubble : FrameLayout(this@NativeActivity) {
-        private val meta = text("", 12, BelkaStyle.muted)
         private val footer = text("", 10, BelkaStyle.muted).apply {
             gravity = Gravity.END
             setPadding(dp(12), dp(2), dp(12), dp(5))
@@ -3726,8 +3727,6 @@ class NativeActivity : Activity() {
             val edge = if (item.own) Gravity.END else Gravity.START
             alignment.gravity = edge
             bubble.gravity = edge
-            meta.gravity = edge
-            meta.setPadding(dp(4), 0, dp(4), dp(3))
             // Эмодзи возле ника — как на сайте: "<emoji> <username>".
             val label = listOf(item.authorEmoji.trim(), item.author)
                 .filter(String::isNotBlank).joinToString(" ")
@@ -3740,7 +3739,6 @@ class NativeActivity : Activity() {
                 previous.id > 0 && item.id > 0 && item.replyToId == null &&
                 previous.replyToId == null
             // Ника над сообщениями больше нет: время и дата живут внизу бабла.
-            meta.visibility = View.GONE
             val stamp = SpannableStringBuilder()
             if (!grouped && label.isNotBlank()) {
                 stamp.append(label)
@@ -3759,8 +3757,6 @@ class NativeActivity : Activity() {
             replyQuote.setOnClickListener { _ ->
                 item.replyToId?.let(::scrollToMessage)
             }
-            meta.isClickable = false
-            meta.setOnClickListener(null)
             message.text = item.body
             val inviteCode = Regex("""(?:invite=|/invites/)([A-Za-z0-9_-]+)""")
                 .find(item.body)?.groupValues?.getOrNull(1)
@@ -3839,7 +3835,6 @@ class NativeActivity : Activity() {
             bubble.setOnLongClickListener(onLongMessage)
             setOnLongClickListener(onLongMessage)
             message.setOnLongClickListener(onLongMessage)
-            meta.setOnLongClickListener(onLongMessage)
             voicePlay.setOnLongClickListener(onLongMessage)
             fileOpen.setOnLongClickListener(onLongMessage)
             fileDownload.setOnLongClickListener(onLongMessage)

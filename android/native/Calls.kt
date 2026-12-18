@@ -526,10 +526,18 @@ internal class Calls(
                 // pending уже null (enter()), ему событие безразлично.
                 if (pending?.id == id && !outgoing) pending = null
             }
-            "call_cancelled", "call_declined", "call_ended", "call_left", "call_error",
+            "call_cancelled", "call_declined", "call_ended", "call_left",
             "voice_replaced", "voice_error" -> {
                 if (pending?.id == id) { pending = null; outgoing = false }
                 if (place?.id == id) clearRoom()
+            }
+            "call_error" -> {
+                // Ошибка добавления в звонок — не завершение звонка: раньше
+                // любой call_error закрывал разговор у нажавшего «+».
+                if (data.optString("action") != "call_add") {
+                    if (pending?.id == id) { pending = null; outgoing = false }
+                    if (place?.id == id) clearRoom()
+                }
             }
             "voice_roster" -> if (place?.id == id) {
                 // getString("media_ticket") + !! роняли приложение, если сервер

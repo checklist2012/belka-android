@@ -26,7 +26,7 @@ if [ ! -f "$cache/yggsocks.aar" ] || [ "$src/yggsocks/proxy.go" -nt "$cache/yggs
     (
         cd "$src/yggsocks"
         PATH="$work/bin:$PATH" gomobile bind -target android/arm64,android/arm,android/amd64 \
-            -androidapi 26 -ldflags '-s -w -checklinkname=0' -o "$work/yggsocks.aar" .
+            -androidapi 26 -ldflags '-s -w -trimpath -checklinkname=0' -o "$work/yggsocks.aar" .
     )
     cp "$work/yggsocks.aar" "$cache/yggsocks.aar"
 fi
@@ -94,6 +94,14 @@ unzip -oq "$webrtc_aar" 'jni/arm64-v8a/*' 'jni/armeabi-v7a/*' -d "$rtc_jni"
 cp -f "$rtc_jni"/jni/arm64-v8a/* "$work/apk/lib/arm64-v8a/" 2>/dev/null || true
 cp -f "$rtc_jni"/jni/armeabi-v7a/* "$work/apk/lib/armeabi-v7a/" 2>/dev/null || true
 rm -rf "$rtc_jni"
+# Stripping нативных библиотек: убираем локальные символы и отладочную
+# информацию, оставляя .dynsym (JNI_OnLoad / Java_org_webrtc_*).
+if [ -n "${ANDROID_NDK_HOME:-}" ]; then
+    strip_bin=$(set -- "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin/llvm-strip; echo "$1")
+    if [ -x "$strip_bin" ]; then
+        find "$work/apk/lib" -type f -name '*.so' -exec "$strip_bin" --strip-unneeded {} +
+    fi
+fi
 cp "$work/dex"/classes*.dex "$work/apk/"
 (
     cd "$work/apk"
