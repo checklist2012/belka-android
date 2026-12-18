@@ -141,6 +141,43 @@ import org.json.JSONObject
             }
             appearance.addView(colors)
         }
+        // Фон интерфейса: тёмные палитры разных оттенков.
+        appearance.addView(text(L10n.t(R.string.belka_str_bg_theme), 15).apply { setPadding(0, dp(6), 0, 0) })
+        val themes = listOf(
+            L10n.t(R.string.belka_theme_brown), L10n.t(R.string.belka_theme_graphite),
+            L10n.t(R.string.belka_theme_blue), L10n.t(R.string.belka_theme_green),
+            L10n.t(R.string.belka_theme_plum),
+        )
+        val themeRow = horizontal()
+        themes.forEachIndexed { index, label ->
+            val holder = FrameLayout(this).apply {
+                contentDescription = label
+                isSelected = prefs.getInt("theme", 0) == index
+                setOnClickListener {
+                    prefs.edit().putInt("theme", index).apply()
+                    BelkaStyle.applyTheme(index)
+                    window.statusBarColor = BelkaStyle.background
+                    window.navigationBarColor = BelkaStyle.background
+                    settingsPage()
+                    settingsScroll?.let { updated -> updated.post { updated.scrollTo(0, scroll.scrollY) } }
+                }
+            }
+            val sample = text(if (prefs.getInt("theme", 0) == index) "✓" else "", 15, bold = true).apply {
+                gravity = Gravity.CENTER
+                setTextColor(BelkaStyle.ink)
+                background = shape(BelkaStyle.raised, 10, BelkaStyle.outline)
+            }
+            holder.addView(sample, FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER))
+            themeRow.addView(holder, LinearLayout.LayoutParams(0, dp(52), 1f))
+        }
+        appearance.addView(themeRow)
+
+        fullWidth(appearance, soundToggleRow(L10n.t(R.string.belka_str_geometry), prefs.getBoolean("squareGeometry", false)) { checked ->
+            prefs.edit().putBoolean("squareGeometry", checked).apply()
+            settingsPage()
+            settingsScroll?.let { updated -> updated.post { updated.scrollTo(0, scroll.scrollY) } }
+        })
+
         fullWidth(appearance, button(L10n.t(R.string.belka_str_lang_current, langDisplayName()), icon = BelkaIcon.SETTINGS) {
             pickLanguage()
         })

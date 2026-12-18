@@ -9,12 +9,36 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 
 internal object BelkaStyle {
-    val background = 0xff110e0d.toInt()
-    val surface = 0xff1a1513.toInt()
-    val raised = 0xff241d1a.toInt()
-    val outline = 0xff392f2a.toInt()
-    val ink = 0xfff6efeb.toInt()
-    val muted = 0xffc2b1a7.toInt()
+    // Палитра меняется в настройках: храним индекс темы и подставляем цвета.
+    var background = 0xff110e0d.toInt()
+    var surface = 0xff1a1513.toInt()
+    var raised = 0xff241d1a.toInt()
+    var outline = 0xff392f2a.toInt()
+    var ink = 0xfff6efeb.toInt()
+    var muted = 0xffc2b1a7.toInt()
+
+    private data class Theme(
+        val background: Int, val surface: Int, val raised: Int,
+        val outline: Int, val ink: Int, val muted: Int,
+    )
+
+    private val themes = listOf(
+        Theme(0xff110e0d.toInt(), 0xff1a1513.toInt(), 0xff241d1a.toInt(), 0xff392f2a.toInt(), 0xfff6efeb.toInt(), 0xffc2b1a7.toInt()),
+        Theme(0xff101214.toInt(), 0xff191c1f.toInt(), 0xff22262a.toInt(), 0xff363c42.toInt(), 0xfff0f2f4.toInt(), 0xffb6bcc4.toInt()),
+        Theme(0xff0c1220.toInt(), 0xff131c2e.toInt(), 0xff1b2740.toInt(), 0xff2b3d5e.toInt(), 0xffeef3ff.toInt(), 0xffb2c0dc.toInt()),
+        Theme(0xff0d1510.toInt(), 0xff141e17.toInt(), 0xff1c2a21.toInt(), 0xff2c4033.toInt(), 0xfff0f7f1.toInt(), 0xffb2c6b6.toInt()),
+        Theme(0xff160e17.toInt(), 0xff201722.toInt(), 0xff2b1f2e.toInt(), 0xff432f47.toInt(), 0xfff8f0fa.toInt(), 0xffcbb6d0.toInt()),
+    )
+
+    fun applyTheme(index: Int) {
+        val theme = themes.getOrNull(index) ?: themes[0]
+        background = theme.background
+        surface = theme.surface
+        raised = theme.raised
+        outline = theme.outline
+        ink = theme.ink
+        muted = theme.muted
+    }
     val danger = 0xffffa6b0.toInt()
     val dangerSurface = 0xff48232e.toInt()
     val online = 0xffa4d5a5.toInt()

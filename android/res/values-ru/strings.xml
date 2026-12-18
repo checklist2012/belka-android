@@ -481,4 +481,12 @@
     <string name="belka_str_voice_autoplay">Автовоспроизведение следующего голосового</string>
     <string name="belka_msg_channel">Сообщения</string>
     <string name="belka_fmt_new_msg">%1$s: новое сообщение</string>
+    <string name="belka_str_bg_theme">Тема фона</string>
+    <string name="belka_theme_brown">Тёплый коричневый</string>
+    <string name="belka_theme_graphite">Графит</string>
+    <string name="belka_theme_blue">Полночный синий</string>
+    <string name="belka_theme_green">Лес</string>
+    <string name="belka_theme_plum">Слива</string>
+    <string name="belka_str_geometry">Квадратные кнопки</string>
+    <string name="belka_str_call_chat">Чат звонка</string>
 </resources>

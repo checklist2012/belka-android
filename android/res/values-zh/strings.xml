@@ -481,4 +481,12 @@
     <string name="belka_str_voice_autoplay">自动播放下一条语音消息</string>
     <string name="belka_msg_channel">消息</string>
     <string name="belka_fmt_new_msg">%1$s：新消息</string>
+    <string name="belka_str_bg_theme">背景主题</string>
+    <string name="belka_theme_brown">暖棕色</string>
+    <string name="belka_theme_graphite">石墨灰</string>
+    <string name="belka_theme_blue">午夜蓝</string>
+    <string name="belka_theme_green">森林绿</string>
+    <string name="belka_theme_plum">梅紫</string>
+    <string name="belka_str_geometry">方形按钮</string>
+    <string name="belka_str_call_chat">通话聊天</string>
 </resources>

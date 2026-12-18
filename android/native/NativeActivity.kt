@@ -26,9 +26,7 @@ import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.text.SpannableStringBuilder
 import android.text.Spanned
-import android.text.style.ForegroundColorSpan
 import android.text.InputFilter
 import android.text.InputType
 import android.text.TextUtils
@@ -84,6 +82,10 @@ class NativeActivity : Activity() {
     internal var pendingCamera = false
     internal var cameraFront = false
     internal var callLabel: TextView? = null
+    internal var reactionLayer: FrameLayout? = null
+    internal var reactionButtons: View? = null
+    internal var callChatView: ListView? = null
+    internal var callChatAdapter: ArrayAdapter<ChatMessage>? = null
     internal var ringtone: android.media.MediaPlayer? = null
     internal var notifPlayer: android.media.MediaPlayer? = null
     internal var rtcConfig: JSONObject = JSONObject()
@@ -211,9 +213,13 @@ class NativeActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         L10n.app = this
+        myDisplayName = prefs.getString("myDisplayName", "").orEmpty()
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         accent = prefs.getInt("accent", Color.WHITE)
+        BelkaStyle.applyTheme(prefs.getInt("theme", 0))
+        window.statusBarColor = BelkaStyle.background
+        window.navigationBarColor = BelkaStyle.background
         cameraFront = prefs.getBoolean("cameraFront", false)
         if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::goBack,
@@ -2330,6 +2336,9 @@ class NativeActivity : Activity() {
                 val conversationId = data.optLong("conversation_id")
                 val here = (page as? Page.Chat)?.place?.id == conversationId
                 if (type != "message" || here) reloadChat()
+                if (type == "message" && page == Page.Call && calls?.place?.id == conversationId) {
+                    loadCallChatMessages(conversationId, calls?.place?.server)
+                }
                 if (type == "message") {
                     conversationActivity[conversationId] = data.optLong("created_at").takeIf { it > 0 }
                         ?: System.currentTimeMillis() / 1000
@@ -2360,6 +2369,29 @@ class NativeActivity : Activity() {
                 toast(L10n.t(R.string.belka_str_room_invite_received))
             }
             "audio_error" -> toast(L10n.t(R.string.belka_str_235))
+            "nickname_changed" -> {
+                // Новый ник прилетает всем участникам без перезагрузки.
+                val uid = data.optLong("user_id")
+                val nickname = data.optString("nickname")
+                if (uid == identity?.id) {
+                    myDisplayName = nickname
+                    prefs.edit().putString("myDisplayName", nickname).apply()
+                }
+                cachedChatRows.firstOrNull { it.getLong("id") == uid }?.let {
+                    if (it.optString("kind") == "dm") it.put("name", nickname)
+                }
+                cachedFriends.firstOrNull { it.getLong("id") == uid }?.let {
+                    it.put("display_name", nickname)
+                }
+                refreshChatList()
+                if (page == Page.Settings) settingsPage()
+                if (page is Page.Chat) reloadChat()
+            }
+            "voice_reaction" -> {
+                if (page == Page.Call && calls?.place?.id == data.optLong("conversation_id")) {
+                    flyReaction(data.optString("emoji"))
+                }
+            }
             "call_busy" -> toast(data.optString("message"))
             "voice_error", "call_error", "voice_key_error" -> toast(data.optString("message"))
             "message_deleted" -> {
@@ -2452,6 +2484,24 @@ class NativeActivity : Activity() {
         ringtone = null
     }
 
+    /** Летящие эмодзи поверх интерфейса звонка. */
+    internal fun flyReaction(emoji: String) {
+        val layer = reactionLayer ?: return
+        if (emoji.isBlank()) return
+        val view = text(emoji, 32)
+        val params = FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START)
+        params.leftMargin = dp((20..75).random())
+        params.bottomMargin = dp(40)
+        layer.addView(view, params)
+        view.animate()
+            .translationY(-dp(360).toFloat())
+            .rotation((-60..60).random().toFloat())
+            .alpha(0f)
+            .setDuration(1400)
+            .withEndAction { layer.removeView(view) }
+        while (layer.childCount > 40) layer.removeViewAt(0)
+    }
+
     /** Уведомление только с именем отправителя — текст сообщений E2E и сервер его не видит. */
     internal fun showMessageNotification(conversationId: Long, sender: String) {
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
@@ -2528,7 +2578,46 @@ class NativeActivity : Activity() {
 
 
         peopleList = vertical().apply { setPadding(dp(10), dp(4), dp(10), dp(12)) }
-        content.addView(ScrollView(this).apply { addView(peopleList) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        content.addView(ScrollView(this).apply { addView(peopleList) }, LinearLayout.LayoutParams(-1, 0, 0.45f))
+
+        // Чат прямо в интерфейсе звонка: в группу — в группу, в личку — в личку.
+        val callChatBox = vertical().apply {
+            addView(text(L10n.t(R.string.belka_str_call_chat), 12, BelkaStyle.muted).apply {
+                setPadding(dp(14), dp(4), dp(14), dp(2))
+            })
+            val chatList = ListView(this@NativeActivity).apply {
+                dividerHeight = 0
+                setStackFromBottom(true)
+                transcriptMode = ListView.TRANSCRIPT_MODE_NORMAL
+            }
+            val emptyChat = text("", 13, BelkaStyle.muted)
+            val holder = FrameLayout(this@NativeActivity).apply {
+                addView(chatList, FrameLayout.LayoutParams(-1, -1))
+                addView(emptyChat, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            }
+            chatList.emptyView = emptyChat
+            addView(holder, LinearLayout.LayoutParams(-1, 0, 1f))
+            val composer = horizontal().apply { setPadding(dp(6), dp(4), dp(6), dp(4)) }
+            val draft = input(L10n.t(R.string.belka_str_208), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply { maxLines = 3 }
+            composer.addView(draft, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
+            composer.addView(iconButton(BelkaIcon.SEND, L10n.t(R.string.belka_str_212), primary = true) {
+                sendCallChat(destination.id, draft)
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(composer)
+        }
+        content.addView(callChatBox, LinearLayout.LayoutParams(-1, 0, 0.55f))
+        callChatAdapter = object : ArrayAdapter<ChatMessage>(this, android.R.layout.simple_list_item_1) {
+            override fun isEnabled(position: Int) = false
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                ((convertView as? MessageBubble) ?: MessageBubble()).apply { bind(requireNotNull(getItem(position))) }
+        }
+        callChatView = callChatBox.findViewById<ListView>(android.R.id.list) ?: run {
+            // ListView без id: берём второй ребёнок контейнера чата.
+            (callChatBox.getChildAt(1) as? FrameLayout)?.getChildAt(0) as? ListView
+        }
+        messageAdapter = callChatAdapter
+        messageView = callChatView
+        loadCallChatMessages(destination.id, destination.server)
 
         val bar = dock()
         micButton = button("") { if (hasMic()) client.toggleMic() else askMic() }
@@ -2547,6 +2636,48 @@ class NativeActivity : Activity() {
         frame(content)
         refreshCallControls()
         startCallTicker()
+    }
+
+    internal fun loadCallChatMessages(room: Long, server: Long?) {
+        val person = identity ?: return
+        val adapter = callChatAdapter ?: return
+        request({ api ->
+            (api.get("/conversations/$room/messages") as JSONArray).objects().map { row ->
+                val decrypted = runCatching { person.decrypt(row) }.getOrElse { "" }
+                val (text, reply, replyToId) = unwrapReply(decrypted)
+                ChatMessage(
+                    userLabel(row), text, row.optLong("created_at"), row.optLong("user_id") == person.id,
+                    row.optLong("user_id"), roleColorOf(row), server, row.optLong("id"),
+                    authorEmoji = row.optString("avatar_emoji"),
+                    reactions = row.optJSONArray("reactions")?.objects().orEmpty(),
+                    replyPreview = reply, replyToId = replyToId,
+                )
+            }
+        }) { messages ->
+            if (page == Page.Call && calls?.place?.id == room) {
+                adapter.setNotifyOnChange(false)
+                adapter.clear()
+                adapter.addAll(messages)
+                adapter.notifyDataSetChanged()
+                callChatView?.setSelection(adapter.count - 1)
+            }
+        }
+    }
+
+    internal fun sendCallChat(room: Long, draft: EditText) {
+        val person = identity ?: return
+        val value = draft.text.toString().trim()
+        if (value.isBlank()) return
+        if (value.codePointCount(0, value.length) > network.limit) {
+            toast(L10n.t(R.string.belka_fmt_014, network.limit)); return
+        }
+        draft.text.clear()
+        request({ api ->
+            val keys = api.get("/conversations/$room/keys") as JSONArray
+            api.post("/conversations/$room/messages", obj("payload" to person.encrypt(room, value, keys)))
+        }, onError = { toast(it.message) }) {
+            loadCallChatMessages(room, calls?.place?.server)
+        }
     }
 
     /** Список друзей с аватарками — общий для добавления в звонок и в группу. */
@@ -3326,14 +3457,20 @@ class NativeActivity : Activity() {
     internal fun vertical() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     internal fun horizontal() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
 
-    internal fun shape(fill: Int, radius: Int, border: Int = 0) = GradientDrawable().apply {
+    /** Глобальная геометрия: квадратные углы вместо скруглённых. */
+    internal fun corner(radius: Int, keepRound: Boolean = false): Int =
+        if (keepRound || !prefs.getBoolean("squareGeometry", false)) radius else 0
+
+    internal fun shape(fill: Int, radius: Int, border: Int = 0, keepRound: Boolean = false) = GradientDrawable().apply {
         setColor(fill)
-        cornerRadius = dp(radius).toFloat()
+        cornerRadius = dp(corner(radius, keepRound)).toFloat()
         if (border != 0) setStroke(dp(1), border)
     }
 
-    internal fun touch(fill: Int, radius: Int, border: Int = 0) = RippleDrawable(
-        ColorStateList.valueOf(0x30ffffff), shape(fill, radius, border), shape(Color.WHITE, radius),
+    internal fun touch(fill: Int, radius: Int, border: Int = 0, keepRound: Boolean = false) = RippleDrawable(
+        ColorStateList.valueOf(0x30ffffff),
+        shape(fill, radius, border, keepRound),
+        shape(Color.WHITE, radius, keepRound = keepRound),
     )
 
     internal fun text(value: String, size: Int = 16, ink: Int = BelkaStyle.ink, bold: Boolean = false) =
@@ -3556,6 +3693,20 @@ class NativeActivity : Activity() {
             insets
         }
         frame.addView(content, FrameLayout.LayoutParams(-1, -1))
+        reactionLayer = FrameLayout(this).apply {
+            isClickable = false
+            visibility = View.GONE
+        }.also { frame.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+        reactionButtons = vertical().apply {
+            visibility = View.GONE
+            elevation = dp(6).toFloat()
+            addView(button("❤️") { flyReaction("❤️"); calls?.reaction("❤️") })
+            addView(button("😂") { flyReaction("😂"); calls?.reaction("😂") })
+        }.also { buttons ->
+            frame.addView(buttons, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL).apply {
+                marginEnd = dp(10)
+            })
+        }
         returnButton = if (identity != null && page != Page.Call) button(
             L10n.t(R.string.belka_str_365), primary = true, icon = BelkaIcon.PHONE,
         ) { show(Page.Call, true) }.apply {
@@ -3620,7 +3771,7 @@ class NativeActivity : Activity() {
         private val unread = text("", 12, onColor(accent), bold = true).apply {
             gravity = Gravity.CENTER
             visibility = View.GONE
-            background = shape(accent, 10)
+            background = shape(accent, 10, keepRound = true)
             setPadding(dp(7), dp(2), dp(7), dp(2))
         }
         private var avatarView: View? = null
@@ -3655,6 +3806,18 @@ class NativeActivity : Activity() {
     }
 
     internal inner class MessageBubble : FrameLayout(this@NativeActivity) {
+        private val authorRow = horizontal().apply {
+            visibility = View.GONE
+            setPadding(dp(12), dp(4), dp(12), dp(0))
+        }
+        private val authorAvatar = text("", 14, bold = true).apply {
+            gravity = Gravity.CENTER
+            background = shape(BelkaStyle.raised, 10, BelkaStyle.outline, keepRound = true)
+            setPadding(dp(4), dp(2), dp(4), dp(2))
+        }
+        private val authorName = text("", 11, bold = true).apply {
+            setPadding(dp(6), 0, 0, 0)
+        }
         private val footer = text("", 10, BelkaStyle.muted).apply {
             gravity = Gravity.END
             setPadding(dp(12), dp(2), dp(12), dp(5))
@@ -3703,7 +3866,9 @@ class NativeActivity : Activity() {
             setPadding(dp(6), dp(2), dp(6), dp(2))
         }
         private val bubble = vertical().apply {
-            addView(replyQuote); addView(message); addView(inviteButton)
+            authorRow.addView(authorAvatar, LinearLayout.LayoutParams(dp(24), dp(24)))
+            authorRow.addView(authorName, LinearLayout.LayoutParams(-2, -2))
+            addView(authorRow); addView(replyQuote); addView(message); addView(inviteButton)
             addView(voiceRow); addView(fileCard); addView(reactionRow)
             // Внизу бабла: имя автора (только первое в стопке) и время.
             addView(footer)
@@ -3727,11 +3892,8 @@ class NativeActivity : Activity() {
             val edge = if (item.own) Gravity.END else Gravity.START
             alignment.gravity = edge
             bubble.gravity = edge
-            // Эмодзи возле ника — как на сайте: "<emoji> <username>".
-            val label = listOf(item.authorEmoji.trim(), item.author)
-                .filter(String::isNotBlank).joinToString(" ")
-            // Имя автора показываем только у первого сообщения стопки —
-            // внутри нижней строки, а не над каждым баблом.
+            // Аватарка-эмодзи и имя автора — только у первого сообщения стопки,
+            // внутри бабла, чтобы было видно, кто пишет.
             val position = messageAdapter?.getPosition(item) ?: -1
             val previous = if (position > 0) messageAdapter?.getItem(position - 1) else null
             // Стопка — любые подряд сообщения одного автора, без привязки к минуте.
@@ -3739,17 +3901,19 @@ class NativeActivity : Activity() {
                 previous.id > 0 && item.id > 0 && item.replyToId == null &&
                 previous.replyToId == null
             // Ника над сообщениями больше нет: время и дата живут внизу бабла.
-            val stamp = SpannableStringBuilder()
-            if (!grouped && label.isNotBlank()) {
-                stamp.append(label)
-                stamp.setSpan(ForegroundColorSpan(item.authorColor), 0, stamp.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                stamp.append("  ")
+            val showAuthor = !grouped && item.author.isNotBlank()
+            authorRow.visibility = if (showAuthor) View.VISIBLE else View.GONE
+            if (showAuthor) {
+                val emoji = item.authorEmoji.trim()
+                authorAvatar.text = emoji.ifBlank {
+                    item.author.take(1).uppercase()
+                }
+                authorName.text = item.author
+                authorName.setTextColor(item.authorColor)
             }
-            if (item.timestamp > 0) {
-                stamp.append(SimpleDateFormat("HH:mm · dd.MM", Locale.getDefault()).format(Date(item.timestamp * 1000)))
-            }
-            footer.text = stamp
-            footer.visibility = if (stamp.isNotEmpty()) View.VISIBLE else View.GONE
+            footer.text = if (item.timestamp > 0)
+                SimpleDateFormat("HH:mm · dd.MM", Locale.getDefault()).format(Date(item.timestamp * 1000)) else ""
+            footer.visibility = if (item.timestamp > 0) View.VISIBLE else View.GONE
             setPadding(0, if (grouped) dp(1) else dp(5), 0, dp(1))
             replyQuote.text = item.replyPreview.orEmpty()
             replyQuote.visibility = if (item.replyPreview == null) View.GONE else View.VISIBLE

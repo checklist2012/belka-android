@@ -226,6 +226,12 @@ internal class Calls(
         main.postDelayed({ if (!closed && socket === ws) connect() }, delay)
     }
 
+    /** Перископ-реакции: лёгкое событие без записи в БД. */
+    fun reaction(emoji: String) {
+        val room = place?.id ?: return
+        command("voice_reaction", room, obj("emoji" to emoji))
+    }
+
     private fun command(type: String, id: Long, extra: JSONObject = obj()): Boolean =
         socket?.send(extra.put("type", type).put("conversation_id", id).toString()) == true
 

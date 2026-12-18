@@ -481,4 +481,12 @@
     <string name="belka_str_voice_autoplay">Auto-play next voice message</string>
     <string name="belka_msg_channel">Messages</string>
     <string name="belka_fmt_new_msg">%1$s: new message</string>
+    <string name="belka_str_bg_theme">Background theme</string>
+    <string name="belka_theme_brown">Warm brown</string>
+    <string name="belka_theme_graphite">Graphite</string>
+    <string name="belka_theme_blue">Midnight blue</string>
+    <string name="belka_theme_green">Forest</string>
+    <string name="belka_theme_plum">Plum</string>
+    <string name="belka_str_geometry">Square buttons</string>
+    <string name="belka_str_call_chat">Call chat</string>
 </resources>
