@@ -690,7 +690,8 @@ class NativeActivity : Activity() {
     internal fun refreshChatList() {
         val list = chatListView ?: return
         val tap = chatListOnTap ?: return
-        if (page !is Page.Directory || page.type != L10n.t(R.string.belka_str_040)) return
+        val current = page
+        if (current !is Page.Directory || current.type != L10n.t(R.string.belka_str_040)) return
         val pos = list.firstVisiblePosition
         val off = list.getChildAt(0)?.top ?: 0
         rows(list, chatRows(sortedChatRows()), L10n.t(R.string.belka_str_078), tap)
@@ -722,12 +723,13 @@ class NativeActivity : Activity() {
                         cachedChatRows = loaded
                         chatListView = list
                         val tap: (Int) -> Unit = { index ->
-                            val row = sortedChatRows().getOrNull(index) ?: return@tap
-                            request({ api -> api.post("/conversations/${row.getLong("id")}/read", JSONObject()); Unit }) {
-                                row.put("unread", 0)
-                                refreshChatList()
+                            sortedChatRows().getOrNull(index)?.let { row ->
+                                request({ api -> api.post("/conversations/${row.getLong("id")}/read", JSONObject()); Unit }) {
+                                    row.put("unread", 0)
+                                    refreshChatList()
+                                }
+                                show(Page.Chat(VoicePlace(row.getLong("id"), row.optString("name", L10n.t(R.string.belka_str_004)), row.getString("kind"))), true)
                             }
-                            show(Page.Chat(VoicePlace(row.getLong("id"), row.optString("name", L10n.t(R.string.belka_str_004)), row.getString("kind"))), true)
                         }
                         chatListOnTap = tap
                         rows(list, chatRows(sortedChatRows()), L10n.t(R.string.belka_str_078), tap)
