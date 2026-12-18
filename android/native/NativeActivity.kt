@@ -3804,6 +3804,7 @@ class NativeActivity : Activity() {
         private val timeView = text("", 9, BelkaStyle.muted).apply {
             gravity = Gravity.END
             setPadding(dp(12), dp(4), dp(12), dp(4))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) }
         }
         private val message = text("", 15).apply {
             setPadding(dp(12), dp(8), dp(12), dp(8))
