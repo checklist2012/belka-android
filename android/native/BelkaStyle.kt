@@ -5,7 +5,6 @@ import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PathParser
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 
@@ -98,6 +97,28 @@ internal object BelkaStyle {
     }
 }
 
+/** Минимальный парсер абсолютных SVG-команд (M/L/H/V/C/A/Z) из unit-таблицы иконок. */
+internal fun svgPath(data: String): Path {
+    val tokens = Regex("[MLHVCZA]|[-+]?(?:\\d+\\.?\\d*|\\.\\d+)").findAll(data).map { it.value }.toList()
+    val path = Path()
+    var i = 0
+    var x = 0f; var y = 0f; var sx = 0f; var sy = 0f
+    fun num(): Float = tokens.getOrNull(i++)?.toFloatOrNull() ?: 0f
+    while (i < tokens.size) {
+        when (tokens[i++]) {
+            "M" -> { x = num(); y = num(); path.moveTo(x, y); sx = x; sy = y }
+            "L" -> { x = num(); y = num(); path.lineTo(x, y) }
+            "H" -> { x = num(); path.lineTo(x, y) }
+            "V" -> { y = num(); path.lineTo(x, y) }
+            "C" -> { val c1x = num(); val c1y = num(); val c2x = num(); val c2y = num(); x = num(); y = num()
+                path.cubicTo(c1x, c1y, c2x, c2y, x, y) }
+            "A" -> { num(); num(); num(); num(); num(); x = num(); y = num(); path.lineTo(x, y) }
+            "Z" -> { path.close(); x = sx; y = sy }
+        }
+    }
+    return path
+}
+
 /** Единая символьная библиотека: те же pathData, что и у SVG-символов на сайте. */
 internal object BelkaIcons {
     const val CHAT = "M12 4C7.6 4 4 7.5 4 11.7C4 14 5.1 16.1 6.8 17.5L6 20.5L10 19C10.6 19.1 11.3 19.2 12 19.2C16.4 19.2 20 15.7 20 11.7C20 7.5 16.4 4 12 4Z"
@@ -127,7 +148,7 @@ internal object BelkaIcons {
     const val GRID = "M4 4H10V10H4V4Z M14 4H20V10H14V4Z M4 14H10V20H4V14Z M14 14H20V20H14V14Z"
     const val EXTERNAL = "M14 4H20V10 M20 4L11 13 M18 14V19A1 1 0 0 1 17 20H5A1 1 0 0 1 4 19V7A1 1 0 0 1 5 6H10"
     const val SLASH = "M4 4L20 20"
-    fun path(icon: BelkaIcon): Path = PathParser.createPathFromPathData(
+    fun path(icon: BelkaIcon): Path = svgPath(
         when (icon) {
             BelkaIcon.CHAT -> CHAT
             BelkaIcon.FRIENDS -> FRIENDS
@@ -178,7 +199,7 @@ internal enum class BelkaIcon {
             canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
             canvas.scale(bounds.width() / 24f, bounds.height() / 24f)
             canvas.drawPath(BelkaIcons.path(this@BelkaIcon), paint)
-            if (crossed) canvas.drawPath(PathParser.createPathFromPathData(BelkaIcons.SLASH), paint)
+            if (crossed) canvas.drawPath(svgPath(BelkaIcons.SLASH), paint)
             canvas.restoreToCount(saved)
         }
         override fun getIntrinsicWidth() = size

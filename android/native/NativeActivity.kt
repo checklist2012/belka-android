@@ -3536,7 +3536,7 @@ class NativeActivity : Activity() {
             tooltipText = label
             setPadding(0, 0, 0, 0)
             width = dp(48)
-            foreground = icon.drawable(onColor(fill), dp(21))
+            foreground = icon.drawable(onColor(BelkaStyle.mix(BelkaStyle.ink, accent, .10f)), dp(21))
             foregroundGravity = Gravity.CENTER
             // Иконки в шапке не должны слипаться: между «+» и «позвонить»
             // остаётся видимый зазор даже на узком экране.
