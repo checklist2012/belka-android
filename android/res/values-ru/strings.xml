@@ -66,7 +66,7 @@
     <string name="belka_str_073">Новая группа</string>
     <string name="belka_str_074">Название группы</string>
     <string name="belka_str_075">Личная переписка</string>
-    <string name="belka_str_076">Групповая беседа</string>
+    <string name="belka_str_076">Группа</string>
     <string name="belka_str_077">Текстовый канал</string>
     <string name="belka_str_078">Чатов пока нет\nНачни с новой личной переписки</string>
     <string name="belka_str_079">Удалить диалог?</string>
@@ -184,7 +184,7 @@
     <string name="belka_str_200">Принять</string>
     <string name="belka_str_201">Отклонить</string>
     <string name="belka_str_202">Зашифрованная беседа</string>
-    <string name="belka_str_203">Пригласить в комнату</string>
+    <string name="belka_str_203">Пригласить в группу</string>
     <string name="belka_str_204">Ник пользователя</string>
     <string name="belka_str_205">Позвонить</string>
     <string name="belka_str_206">Сначала выйди из текущего звонка</string>
@@ -211,7 +211,7 @@
     <string name="belka_str_join_server">Вступить на сервер</string>
     <string name="belka_fmt_room_invite">%1$s приглашает вас в группу «%2$s»</string>
     <string name="belka_str_room_invite_received">Вас пригласили в группу. Откройте заявки, чтобы принять или отклонить приглашение.</string>
-    <string name="belka_str_room_invites">Приглашения в беседы</string>
+    <string name="belka_str_room_invites">Приглашения в группы</string>
     <string name="belka_str_main_instance">Belka (основная)</string>
     <string name="belka_str_reply">Ответить</string>
     <string name="belka_str_217">Обновить приложение</string>
@@ -421,7 +421,7 @@
     <string name="belka_fmt_049">%1$s теперь администратор</string>
     <string name="belka_fmt_050">Введи никнейм %1$s для подтверждения</string>
     <string name="belka_fmt_051">%1$s будет удалён безвозвратно.</string>
-    <string name="belka_fmt_052">%1$s добавлен(а) в комнату</string>
+    <string name="belka_fmt_052">%1$s добавлен(а) в группу</string>
     <string name="belka_fmt_053">Сейчас: %1$s. Нажми «Проверить обновления», чтобы свериться с сервером.</string>
     <string name="belka_fmt_054">Доступна новая версия: %1$s (%2$s). Сейчас у тебя %3$s.</string>
     <string name="belka_fmt_055">У тебя последняя версия: %1$s.</string>

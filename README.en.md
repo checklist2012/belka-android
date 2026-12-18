@@ -31,7 +31,7 @@ client is a native app without WebView that handles both the regular internet
 ## Features
 - **Messages and reactions**: consecutive messages from one author stack without repeating the nickname; time/date are minimal at the bottom of the bubble. Up to 10 reactions including 👎; reply quotes jump to the original message.
 - **Calls**: add a friend from the call screen — a 1:1 call becomes a group call and the invitee gets an accept/decline incoming call.
-- **Account**: the display nickname changes independently from the login (once per 7 days) without breaking E2E keys or friends; full self-delete is available. "Check for updates" picks an APK compatible with the server.
+- **Account**: the display nickname changes independently from the login (once per hour) without breaking E2E keys or friends; full self-delete is available. "Check for updates" picks an APK compatible with the server.
 
 - **UI in four languages** — Russian, English, Chinese and Hindi; the language follows your system locale or can be picked in settings.
 - **Admin limits & cleanup** — a Belka administrator tunes instance limits (message length, messages per chat before wipe, channels, voice, groups), toggles weekly auto-cleanup and can wipe all messages now; same in Android.

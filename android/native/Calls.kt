@@ -48,7 +48,11 @@ internal class Calls(
     private val manager = context.getSystemService(AudioManager::class.java)
     private val routeWatcher = object : android.media.AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out android.media.AudioDeviceInfo>) {
+            // SCO-канал поднимается не мгновенно: повторяем переключение,
+            // иначе гарнитура остаётся в простое, а звук идёт с телефона.
             main.post { if (place != null) applyAudioRoute() }
+            main.postDelayed({ if (place != null) applyAudioRoute() }, 500)
+            main.postDelayed({ if (place != null) applyAudioRoute() }, 1200)
         }
         override fun onAudioDevicesRemoved(removedDevices: Array<out android.media.AudioDeviceInfo>) {
             main.post { if (place != null) applyAudioRoute() }
@@ -295,6 +299,10 @@ internal class Calls(
                 context.requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 13)
             }
             applyAudioRoute()
+            // При принятии входящего звонка BT-устройство может ещё не
+            // переключиться — повторяем после установки режима звонка.
+            main.postDelayed({ if (place != null) applyAudioRoute() }, 350)
+            main.postDelayed({ if (place != null) applyAudioRoute() }, 1000)
             audio = VoiceAudio(::sendAudio, { main.post { update("audio_error", obj()) } }, onSpeaking = { speaking ->
                 val room = place?.id
                 if (room != null) {

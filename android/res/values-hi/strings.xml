@@ -66,7 +66,7 @@
     <string name="belka_str_073">नया समूह</string>
     <string name="belka_str_074">समूह नाम</string>
     <string name="belka_str_075">निजी चैट</string>
-    <string name="belka_str_076">समूह बातचीत</string>
+    <string name="belka_str_076">समूह</string>
     <string name="belka_str_077">टेक्स्ट चैनल</string>
     <string name="belka_str_078">अभी कोई चैट नहीं\nनई निजी चैट से शुरू करें</string>
     <string name="belka_str_079">बातचीत हटाएँ?</string>
@@ -184,7 +184,7 @@
     <string name="belka_str_200">स्वीकार करें</string>
     <string name="belka_str_201">अस्वीकार करें</string>
     <string name="belka_str_202">एन्क्रिप्टेड बातचीत</string>
-    <string name="belka_str_203">कमरे में आमंत्रित करें</string>
+    <string name="belka_str_203">समूह में आमंत्रित करें</string>
     <string name="belka_str_204">उपयोगकर्ता उपनाम</string>
     <string name="belka_str_205">कॉल करें</string>
     <string name="belka_str_206">पहले वर्तमान कॉल छोड़ें</string>
@@ -211,7 +211,7 @@
     <string name="belka_str_join_server">सर्वर में शामिल हों</string>
     <string name="belka_fmt_room_invite">%1$s ने आपको %2$s में आमंत्रित किया</string>
     <string name="belka_str_room_invite_received">आपको समूह में आमंत्रित किया गया है</string>
-    <string name="belka_str_room_invites">बातचीत के आमंत्रण</string>
+    <string name="belka_str_room_invites">समूह आमंत्रण</string>
     <string name="belka_str_main_instance">Belka (मुख्य)</string>
     <string name="belka_str_reply">जवाब दें</string>
     <string name="belka_str_217">ऐप अपडेट करें</string>
@@ -421,7 +421,7 @@
     <string name="belka_fmt_049">%1$s अब प्रशासक है</string>
     <string name="belka_fmt_050">पुष्टि के लिए %1$s उपनाम लिखें</string>
     <string name="belka_fmt_051">%1$s स्थायी रूप से हटा दिया जाएगा।</string>
-    <string name="belka_fmt_052">%1$s कमरे में शामिल हुआ</string>
+    <string name="belka_fmt_052">%1$s समूह में शामिल हुआ</string>
     <string name="belka_fmt_053">वर्तमान: %1$s। सर्वर से मिलाने के लिए «अपडेट जाँचें» दबाएँ।</string>
     <string name="belka_fmt_054">नया संस्करण उपलब्ध है: %1$s (%2$s)। आपके पास %3$s है।</string>
     <string name="belka_fmt_055">आप नवीनतम संस्करण पर हैं: %1$s।</string>

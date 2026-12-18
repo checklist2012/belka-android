@@ -66,7 +66,7 @@
     <string name="belka_str_073">New group</string>
     <string name="belka_str_074">Group name</string>
     <string name="belka_str_075">Direct chat</string>
-    <string name="belka_str_076">Group conversation</string>
+    <string name="belka_str_076">Group</string>
     <string name="belka_str_077">Text channel</string>
     <string name="belka_str_078">No chats yet\nStart with a new direct chat</string>
     <string name="belka_str_079">Delete the conversation?</string>
@@ -184,7 +184,7 @@
     <string name="belka_str_200">Accept</string>
     <string name="belka_str_201">Decline</string>
     <string name="belka_str_202">Encrypted conversation</string>
-    <string name="belka_str_203">Invite to the room</string>
+    <string name="belka_str_203">Invite to the group</string>
     <string name="belka_str_204">User nickname</string>
     <string name="belka_str_205">Call</string>
     <string name="belka_str_206">Leave the current call first</string>
@@ -211,7 +211,7 @@
     <string name="belka_str_join_server">Join server</string>
     <string name="belka_fmt_room_invite">%1$s invited you to %2$s</string>
     <string name="belka_str_room_invite_received">You have a group invitation</string>
-    <string name="belka_str_room_invites">Invitations to conversations</string>
+    <string name="belka_str_room_invites">Group invitations</string>
     <string name="belka_str_main_instance">Belka (main)</string>
     <string name="belka_str_reply">Reply</string>
     <string name="belka_str_217">Update the app</string>
@@ -421,7 +421,7 @@
     <string name="belka_fmt_049">%1$s is now an administrator</string>
     <string name="belka_fmt_050">Type the nickname %1$s to confirm</string>
     <string name="belka_fmt_051">%1$s will be permanently deleted.</string>
-    <string name="belka_fmt_052">%1$s joined the room</string>
+    <string name="belka_fmt_052">%1$s joined the group</string>
     <string name="belka_fmt_053">Current: %1$s. Tap \"Check for updates\" to compare with the server.</string>
     <string name="belka_fmt_054">New version available: %1$s (%2$s). You have %3$s.</string>
     <string name="belka_fmt_055">You\'re on the latest version: %1$s.</string>
