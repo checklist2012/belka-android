@@ -70,7 +70,7 @@ import org.json.JSONObject
             prompt(L10n.t(R.string.belka_str_nickname_new)) { nick ->
                 request({ it.post("/me/nickname", obj("nickname" to nick)) }) {
                     toast(L10n.t(R.string.belka_str_nickname_done))
-                    show(Page.Settings)
+                    settingsPage()
                 }
             }
         })
