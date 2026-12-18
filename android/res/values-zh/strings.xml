@@ -486,4 +486,7 @@
     <string name="belka_str_nickname_change">修改昵称</string>
     <string name="belka_str_nickname_new">新昵称（2–32 个字符）</string>
     <string name="belka_str_nickname_done">昵称已更新</string>
+    <string name="belka_str_voice_autoplay">自动播放下一条语音消息</string>
+    <string name="belka_msg_channel">消息</string>
+    <string name="belka_fmt_new_msg">%1$s：新消息</string>
 </resources>

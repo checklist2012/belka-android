@@ -486,4 +486,7 @@
     <string name="belka_str_nickname_change">Change nickname</string>
     <string name="belka_str_nickname_new">New nickname (2–32 characters)</string>
     <string name="belka_str_nickname_done">Nickname updated</string>
+    <string name="belka_str_voice_autoplay">Auto-play next voice message</string>
+    <string name="belka_msg_channel">Messages</string>
+    <string name="belka_fmt_new_msg">%1$s: new message</string>
 </resources>

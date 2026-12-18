@@ -321,6 +321,9 @@ import org.json.JSONObject
             prefs.edit().putBoolean("notifSound", checked).apply()
             if (!checked) notifPlayer?.stop()
         })
+        soundsCard.addView(soundToggleRow(L10n.t(R.string.belka_str_voice_autoplay), prefs.getBoolean("voiceAutoPlay", true)) { checked ->
+            prefs.edit().putBoolean("voiceAutoPlay", checked).apply()
+        })
 
         val updates = settingsCard(groups, L10n.t(R.string.belka_str_287))
         val updateStatus = text(updateStatusText(), 14, BelkaStyle.muted)

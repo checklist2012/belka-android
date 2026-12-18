@@ -3,6 +3,10 @@ package space.djparkour.belka
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -132,6 +136,7 @@ class NativeActivity : Activity() {
     internal var updateActionButton: Button? = null
     internal val voiceCache = HashMap<Long, ByteArray>()
     internal val listenedVoices = HashSet<Long>()
+    internal val voiceButtons = java.util.concurrent.ConcurrentHashMap<Long, Button>()
 
     internal var expandedUserId: Long? = null
     internal var expandedKind: Int = 1
@@ -147,6 +152,10 @@ class NativeActivity : Activity() {
     internal var refreshAgain = false
     internal var isAdmin = false
     internal var myDisplayName = ""
+    internal val conversationActivity = mutableMapOf<Long, Long>()
+    internal var chatListView: ListView? = null
+    internal var cachedChatRows: List<JSONObject> = emptyList()
+    internal var chatListOnTap: ((Int) -> Unit)? = null
     internal var callForeground = false
     internal var totpEnabled = false
     internal var messageAdapter: ArrayAdapter<ChatMessage>? = null
@@ -184,6 +193,7 @@ class NativeActivity : Activity() {
     internal data class DirectoryRow(
         val title: String, val detail: String, val icon: BelkaIcon, val avatar: String = "",
         val titleColor: Int = BelkaStyle.ink,
+        val unread: Int = 0,
     )
     internal sealed interface Page {
         data object Login : Page
@@ -221,6 +231,14 @@ class NativeActivity : Activity() {
             transportUrl = state.transportUrl
             instanceCache = state.instanceCache
             calls?.rebind(::event, ::handleVideoFrame)
+            // Смена языка пересоздаёт активити: onDestroy остановил рингтон,
+            // а входящий звонок жил в сохранённом Calls. Показываем его заново.
+            calls?.let { client ->
+                if (client.pending != null && !client.outgoing && !isFinishing && !isDestroyed) {
+                    incomingId = null
+                    callPrompt(client)
+                }
+            }
             show(page)
             return
         }
@@ -647,6 +665,38 @@ class NativeActivity : Activity() {
         else moveTaskToBack(true)
     }
 
+    internal fun sortedChatRows(): List<JSONObject> = cachedChatRows.sortedByDescending {
+        conversationActivity[it.getLong("id")] ?: it.optLong("updated_at", 0L)
+    }
+
+    internal fun chatRows(rows: List<JSONObject>): List<DirectoryRow> = rows.map { item ->
+        val participants = item.optJSONArray("participants")
+        val names = if (participants == null) "" else
+            (0 until participants.length()).mapNotNull { i ->
+                participants.optString(i).takeIf(String::isNotBlank)
+            }.joinToString(" · ")
+        DirectoryRow(
+            item.optString("name", L10n.t(R.string.belka_str_004)),
+            when (item.optString("kind")) {
+                "dm" -> L10n.t(R.string.belka_str_075)
+                "group" -> L10n.t(R.string.belka_str_076) + if (names.isNotBlank()) "\n$names" else ""
+                else -> L10n.t(R.string.belka_str_077)
+            },
+            BelkaIcon.CHAT,
+            unread = item.optInt("unread"),
+        )
+    }
+
+    internal fun refreshChatList() {
+        val list = chatListView ?: return
+        val tap = chatListOnTap ?: return
+        if (page !is Page.Directory || page.type != L10n.t(R.string.belka_str_040)) return
+        val pos = list.firstVisiblePosition
+        val off = list.getChildAt(0)?.top ?: 0
+        rows(list, chatRows(sortedChatRows()), L10n.t(R.string.belka_str_078), tap)
+        list.setSelectionFromTop(pos, off)
+    }
+
     internal fun directory(active: Page.Directory) {
         val content = vertical()
         header(content, "Belka", subtitle = identity?.username.orEmpty()).addView(networkChip())
@@ -667,28 +717,23 @@ class NativeActivity : Activity() {
                         }
                     }
                 })
-                request({ (it.get("/conversations") as JSONArray).objects() }) { rows ->
-                    if (page == active) rows(list, rows.map {
-                        val group = it.optString("kind") == "group"
-                        val participants = it.optJSONArray("participants")
-                        val names = if (participants == null) "" else
-                            (0 until participants.length()).mapNotNull { i ->
-                                participants.optString(i).takeIf(String::isNotBlank)
-                            }.joinToString(" · ")
-                        DirectoryRow(
-                            it.optString("name", L10n.t(R.string.belka_str_004)),
-                            when (it.optString("kind")) {
-                                "dm" -> L10n.t(R.string.belka_str_075)
-                                "group" -> L10n.t(R.string.belka_str_076) +
-                                    if (names.isNotBlank()) "\n$names" else ""
-                                else -> L10n.t(R.string.belka_str_077)
-                            }, BelkaIcon.CHAT)
-                    }, L10n.t(R.string.belka_str_078)) { index ->
-                        val row = rows[index]
-                        show(Page.Chat(VoicePlace(row.getLong("id"), row.optString("name", L10n.t(R.string.belka_str_004)), row.getString("kind"))), true)
+                request({ (it.get("/conversations") as JSONArray).objects() }) { loaded ->
+                    if (page == active) {
+                        cachedChatRows = loaded
+                        chatListView = list
+                        val tap: (Int) -> Unit = { index ->
+                            val row = sortedChatRows().getOrNull(index) ?: return@tap
+                            request({ api -> api.post("/conversations/${row.getLong("id")}/read", JSONObject()); Unit }) {
+                                row.put("unread", 0)
+                                refreshChatList()
+                            }
+                            show(Page.Chat(VoicePlace(row.getLong("id"), row.optString("name", L10n.t(R.string.belka_str_004)), row.getString("kind"))), true)
+                        }
+                        chatListOnTap = tap
+                        rows(list, chatRows(sortedChatRows()), L10n.t(R.string.belka_str_078), tap)
                     }
                     list.setOnItemLongClickListener { _, _, index, _ ->
-                        val row = rows[index]
+                        val row = sortedChatRows().getOrNull(index) ?: return@setOnItemLongClickListener true
                         confirmDialog(L10n.t(R.string.belka_str_079), L10n.t(R.string.belka_fmt_900, row.optString("name", L10n.t(R.string.belka_str_004)))) {
                             request({ it.delete("/conversations/${row.getLong("id")}") }) {
                                 toast(L10n.t(R.string.belka_str_081))
@@ -1902,6 +1947,28 @@ class NativeActivity : Activity() {
         }.onFailure { toast(L10n.t(R.string.belka_fmt_023, it.message)) }
     }
 
+    /** Статус голосового — иконки Belka вместо разрозненных эмодзи. */
+    internal fun Button.setVoiceState(playing: Boolean, played: Boolean) {
+        val icon = if (playing) BelkaIcon.PAUSE else if (played) BelkaIcon.CHECK else BelkaIcon.PLAY
+        foreground = icon.drawable(BelkaStyle.ink, dp(20))
+        foregroundGravity = Gravity.CENTER
+        contentDescription = if (playing) L10n.t(R.string.belka_str_228) else L10n.t(R.string.belka_str_227)
+    }
+
+    /** После прослушивания чужого голосового запускаем следующий по порядку. */
+    internal fun playNextVoiceAfter(messageId: Long) {
+        if (!prefs.getBoolean("voiceAutoPlay", true)) return
+        val adapter = messageAdapter ?: return
+        val next = (0 until adapter.count).asSequence().mapNotNull { index ->
+            val item = adapter.getItem(index) ?: return@mapNotNull null
+            val voice = parseVoiceMarker(item.body) ?: return@mapNotNull null
+            Triple(item.id, voice.first, item.own)
+        }.firstOrNull { (id, voiceId, own) ->
+            id > messageId && !own && voiceId !in listenedVoices && voiceButtons.containsKey(voiceId)
+        } ?: return
+        playVoiceMessage(next.second, next.first, voiceButtons.getValue(next.second), false)
+    }
+
     internal fun playVoiceMessage(id: Long, messageId: Long, buttonView: Button, own: Boolean = false) {
         val active = voicePlayer
         if (active != null && voicePlayingId == id) {
@@ -1910,14 +1977,14 @@ class NativeActivity : Activity() {
             runCatching {
                 if (active.isPlaying) {
                     active.pause()
-                    if (buttonView.tag as? Long == id) buttonView.text = "▶"
+                    if (buttonView.tag as? Long == id) buttonView.setVoiceState(false, false)
                 } else if (voicePrepared) {
                     active.start()
-                    if (buttonView.tag as? Long == id) buttonView.text = "⏸"
+                    if (buttonView.tag as? Long == id) buttonView.setVoiceState(true, false)
                 }
             }.onFailure {
                 stopVoicePlayer()
-                if (buttonView.tag as? Long == id) buttonView.text = "▶"
+                if (buttonView.tag as? Long == id) buttonView.setVoiceState(false, false)
                 toast(L10n.t(R.string.belka_str_231))
             }
             return
@@ -1931,7 +1998,7 @@ class NativeActivity : Activity() {
             if (!own) {
                 listenedVoices.add(id)
                 if (buttonView.tag as? Long == id) {
-                    buttonView.text = "✓"
+                    buttonView.setVoiceState(false, true)
                     buttonView.isEnabled = false
                 }
             }
@@ -1961,7 +2028,7 @@ class NativeActivity : Activity() {
                 voicePrepared = true
                 runCatching { mp.start() }
                     .onFailure { runCatching { mp.release() } }
-                if (buttonView.tag as? Long == id) buttonView.text = "⏸"
+                if (buttonView.tag as? Long == id) buttonView.setVoiceState(true, false)
             }
             player.setOnCompletionListener {
                 if (voicePlayer !== it) { runCatching { it.release() }; return@setOnCompletionListener }
@@ -1974,16 +2041,17 @@ class NativeActivity : Activity() {
                 if (own) {
                     // Отправитель может переслушивать своё голосовое сколько угодно:
                     // кэш и кнопку не трогаем, /listened не шлём (сервер и так игнорирует).
-                    if (buttonView.tag as? Long == id) buttonView.text = "▶"
+                    if (buttonView.tag as? Long == id) buttonView.setVoiceState(false, false)
                 } else {
                     voiceCache.remove(id)
                     listenedVoices.add(id)
                     if (buttonView.tag as? Long == id) {
-                        buttonView.text = "✓"
+                        buttonView.setVoiceState(false, true)
                         buttonView.isEnabled = false
                     }
                     // Дослушал до конца: сервер удалит файл, голосовое и само сообщение.
                     request({ api -> api.post("/voice-messages/$id/listened", obj("message_id" to messageId)) }, onError = {}) { }
+                    playNextVoiceAfter(messageId)
                 }
             }
             player.setOnErrorListener { p, _, _ ->
@@ -1994,7 +2062,7 @@ class NativeActivity : Activity() {
                     runCatching { tmp.delete() }
                     if (voiceTmpFile === tmp) voiceTmpFile = null
                     if (buttonView.tag as? Long == id) {
-                        buttonView.text = "▶"
+                        buttonView.setVoiceState(false, false)
                         buttonView.isEnabled = true
                     }
                     toast(L10n.t(R.string.belka_str_231))
@@ -2228,10 +2296,24 @@ class NativeActivity : Activity() {
         }
         when (type) {
             "connected", "message", "history_reset" -> {
-                val here = (page as? Page.Chat)?.place?.id == data.optLong("conversation_id")
+                val conversationId = data.optLong("conversation_id")
+                val here = (page as? Page.Chat)?.place?.id == conversationId
                 if (type != "message" || here) reloadChat()
-                // Сообщение пришло в другой чат — наш звук уведомления.
-                if (type == "message" && !here) playNotif()
+                if (type == "message") {
+                    conversationActivity[conversationId] = data.optLong("created_at").takeIf { it > 0 }
+                        ?: System.currentTimeMillis() / 1000
+                    cachedChatRows.firstOrNull { it.getLong("id") == conversationId }?.let {
+                        it.put("unread", it.optInt("unread") + 1)
+                    }
+                    refreshChatList()
+                    if (!here && data.optLong("user_id") != identity?.id) {
+                        playNotif()
+                        showMessageNotification(
+                            conversationId,
+                            data.optString("display_name").ifBlank { data.optString("username") },
+                        )
+                    }
+                }
             }
             "presence" -> {
                 if (page is Page.Directory || page is Page.Members) show(page)
@@ -2314,10 +2396,16 @@ class NativeActivity : Activity() {
         ringtone = runCatching {
             android.media.MediaPlayer.create(this, R.raw.ring)?.apply {
                 isLooping = true
+                setAudioAttributes(
+                    android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                )
                 setOnCompletionListener { stopRing() }
                 start()
             }
-        }.getOrNull()
+        }.onFailure { android.util.Log.w("belka-sound", "ring failed", it) }.getOrNull()
     }
 
     internal fun stopRing() {
@@ -2326,16 +2414,43 @@ class NativeActivity : Activity() {
         ringtone = null
     }
 
+    /** Уведомление только с именем отправителя — текст сообщений E2E и сервер его не видит. */
+    internal fun showMessageNotification(conversationId: Long, sender: String) {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
+            NotificationChannel(
+                "belka-msg", L10n.t(R.string.belka_msg_channel), NotificationManager.IMPORTANCE_DEFAULT,
+            ),
+        )
+        val open = PendingIntent.getActivity(
+            this, conversationId.toInt(),
+            Intent(this, NativeActivity::class.java)
+                .setAction("belka_open_chat")
+                .putExtra("conversation_id", conversationId)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val note = Notification.Builder(this, "belka-msg")
+            .setSmallIcon(R.drawable.belka)
+            .setContentTitle(L10n.t(R.string.belka_fmt_new_msg, sender))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        manager.notify("belka-msg-$conversationId", conversationId.toInt(), note)
+    }
+
     internal fun playNotif() {
         if (!prefs.getBoolean("notifSound", true)) return
-        if (ringtone != null) return
+        if (ringtone?.isPlaying == true) return
         runCatching { notifPlayer?.release() }
         notifPlayer = runCatching {
             android.media.MediaPlayer.create(this, R.raw.notif)?.apply {
                 setOnCompletionListener { runCatching { it.release() }; if (notifPlayer === it) notifPlayer = null }
                 start()
             }
-        }.getOrNull()
+        }.onFailure { android.util.Log.w("belka-sound", "notif failed", it) }.getOrNull()
     }
 
     internal fun callPrompt(client: Calls) {
@@ -3453,6 +3568,12 @@ class NativeActivity : Activity() {
         }
         private val title = text("", 16, bold = true).apply { limitLine() }
         private val detail = text("", 13, BelkaStyle.muted).apply { limitLine() }
+        private val unread = text("", 12, onColor(accent), bold = true).apply {
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            background = shape(accent, 10)
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+        }
 
         init {
             setPadding(0, 0, 0, dp(6))
@@ -3461,6 +3582,7 @@ class NativeActivity : Activity() {
                 addView(title)
                 addView(detail)
             }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(unread, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(4) })
             row.addView(View(context).apply {
                 foreground = BelkaIcon.NEXT.drawable(BelkaStyle.muted, dp(18))
                 foregroundGravity = Gravity.CENTER
@@ -3474,6 +3596,8 @@ class NativeActivity : Activity() {
             title.text = item.title
             title.setTextColor(item.titleColor)
             detail.text = item.detail
+            unread.visibility = if (item.unread > 0) View.VISIBLE else View.GONE
+            unread.text = if (item.unread > 99) "99+" else item.unread.toString()
         }
     }
 
@@ -3510,7 +3634,11 @@ class NativeActivity : Activity() {
             row.addView(fileDownload, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, 0, 0) })
             addView(row)
         }
-        private val voicePlay = button("▶") {}
+        private val voicePlay = button("") {}.apply {
+            foreground = BelkaIcon.PLAY.drawable(BelkaStyle.ink, dp(20))
+            foregroundGravity = Gravity.CENTER
+            setPadding(0, 0, 0, 0)
+        }
         private val voiceLabel = text("", 13, BelkaStyle.muted)
         private val voiceRow = horizontal().apply {
             visibility = View.GONE
@@ -3676,6 +3804,7 @@ class NativeActivity : Activity() {
             val voice = parseVoiceMarker(item.body)
             if (voice == null) {
                 voiceRow.visibility = View.GONE
+                voicePlay.tag?.let { voiceButtons.remove(it as? Long ?: -1L) }
                 voicePlay.tag = null
                 voicePlay.isEnabled = true
                 message.visibility = if (inviteCode != null) View.GONE else View.VISIBLE
@@ -3685,12 +3814,14 @@ class NativeActivity : Activity() {
                 fileCard.visibility = View.GONE
                 voiceRow.visibility = View.VISIBLE
                 val played = !item.own && listenedVoices.contains(voiceId) && !voiceCache.containsKey(voiceId)
+                val playingNow = voicePlayingId == voiceId && voicePrepared
                 voiceLabel.text = fmtVoiceDur(voiceDur) + if (played) L10n.t(R.string.belka_str_369) else ""
-                voicePlay.text = if (played) "✓" else "▶"
+                voicePlay.setVoiceState(playingNow, played)
                 voicePlay.isEnabled = !played
                 // Tag = id голосового: колбэки плеера сверяются с ним, чтобы не
                 // трогать кнопку, которую ListView уже переиспользовал под другое сообщение.
                 voicePlay.tag = voiceId
+                voiceButtons[voiceId] = voicePlay
                 voicePlay.setOnClickListener { playVoiceMessage(voiceId, item.id, voicePlay, item.own) }
                 if (played) {
                     // дальше card-логика ниже не нужна для голосовых

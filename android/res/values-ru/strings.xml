@@ -486,4 +486,7 @@
     <string name="belka_str_nickname_change">Сменить ник</string>
     <string name="belka_str_nickname_new">Новый ник (2–32 символа)</string>
     <string name="belka_str_nickname_done">Ник обновлён</string>
+    <string name="belka_str_voice_autoplay">Автовоспроизведение следующего голосового</string>
+    <string name="belka_msg_channel">Сообщения</string>
+    <string name="belka_fmt_new_msg">%1$s: новое сообщение</string>
 </resources>

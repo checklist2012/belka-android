@@ -51,7 +51,10 @@ internal enum class BelkaIcon(vararg strokes: IntArray) {
     VIDEO,
     PAPERCLIP(intArrayOf(21, 12, 17, 16, 13, 20, 10, 21, 7, 19, 7, 16, 9, 13, 12, 10, 16, 6, 18, 4, 20, 5, 20, 7, 18, 10, 12, 16, 10, 17, 9, 17, 8, 15, 10, 13, 14, 9)),
     SCREEN(intArrayOf(12, 16, 12, 20), intArrayOf(8, 20, 16, 20)),
-    HASH(intArrayOf(10, 4, 7, 20), intArrayOf(17, 4, 14, 20), intArrayOf(4, 9, 20, 9), intArrayOf(3, 15, 19, 15));
+    HASH(intArrayOf(10, 4, 7, 20), intArrayOf(17, 4, 14, 20), intArrayOf(4, 9, 20, 9), intArrayOf(3, 15, 19, 15)),
+    PLAY(intArrayOf(8, 5, 8, 19, 19, 12, 8, 5)),
+    PAUSE(intArrayOf(9, 5, 9, 19), intArrayOf(15, 5, 15, 19)),
+    CHECK(intArrayOf(5, 12, 10, 17, 19, 7));
 
     private val lines = Path().apply {
         for (points in strokes) {

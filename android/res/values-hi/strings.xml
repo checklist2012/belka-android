@@ -486,4 +486,7 @@
     <string name="belka_str_nickname_change">उपनाम बदलें</string>
     <string name="belka_str_nickname_new">नया उपनाम (2–32 अक्षर)</string>
     <string name="belka_str_nickname_done">उपनाम अपडेट हो गया</string>
+    <string name="belka_str_voice_autoplay">अगला वॉइस मैसेज स्वतः चलाएँ</string>
+    <string name="belka_msg_channel">संदेश</string>
+    <string name="belka_fmt_new_msg">%1$s: नया संदेश</string>
 </resources>
