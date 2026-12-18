@@ -26,7 +26,6 @@ import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.text.Spanned
 import android.text.InputFilter
 import android.text.InputType
 import android.text.TextUtils
@@ -4219,11 +4218,13 @@ class NativeActivity : Activity() {
         voiceRecorder = null
         runCatching { voicePlayer?.release() }
         voicePlayer = null
-        if (callForeground) stopService(Intent(this, CallService::class.java))
-        calls?.close()
-        connection?.let { active -> worker.execute { active.close() } }
-        worker.shutdown()
-        netWorker.shutdown()
+        if (!isChangingConfigurations) {
+            if (callForeground) stopService(Intent(this, CallService::class.java))
+            calls?.close()
+            connection?.let { active -> worker.execute { active.close() } }
+            worker.shutdown()
+            netWorker.shutdown()
+        }
         super.onDestroy()
     }
 }

@@ -665,12 +665,13 @@ internal class Calls(
         })
     }
 
-    private fun retryMedia(ws: WebSocket, room: Long, ticket: String) {
+    private fun retryMedia(ws: WebSocket, room: Long, ticket: String, attempts: Int = 0) {
+        if (attempts >= 10 || !connected) return
         main.postDelayed({
             if (!closed && media === ws && resumedTicket == ticket && place?.id == room) {
-                if (connected) connectMedia(room, ticket) else retryMedia(ws, room, ticket)
+                if (connected) connectMedia(room, ticket) else retryMedia(ws, room, ticket, attempts + 1)
             }
-        }, 1000)
+        }, 1000L + attempts * 200L)
     }
 
     private fun sendAudio(frame: ByteArray) {
