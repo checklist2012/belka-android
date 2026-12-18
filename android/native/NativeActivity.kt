@@ -56,7 +56,17 @@ import java.util.concurrent.Executors
 
 class NativeActivity : Activity() {
     internal val worker = Executors.newSingleThreadExecutor()
+    // Списки (чаты/друзья/серверы) не должны стоять в очереди за connect() и звонками.
+    internal val netWorker = Executors.newFixedThreadPool(4) { runnable ->
+        Thread(runnable, "belka-net").apply { isDaemon = true }
+    }
     internal val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    internal val presenceRefresh = Runnable {
+        val current = page
+        if (current is Page.Directory) {
+            if (current.type == L10n.t(R.string.belka_str_040)) refreshChatList() else show(current)
+        } else if (current is Page.Members) show(current)
+    }
     internal val prefs by lazy { getSharedPreferences("belka-native", MODE_PRIVATE) }
     internal var connection: Connection? = null
     internal var identity: Identity? = null
@@ -155,6 +165,7 @@ class NativeActivity : Activity() {
     internal val conversationActivity = mutableMapOf<Long, Long>()
     internal var chatListView: ListView? = null
     internal var cachedChatRows: List<JSONObject> = emptyList()
+    internal var cachedFriends: List<JSONObject> = emptyList()
     internal var chatListOnTap: ((Int) -> Unit)? = null
     internal var callForeground = false
     internal var totpEnabled = false
@@ -638,7 +649,7 @@ class NativeActivity : Activity() {
             runOnUiThread { onError(RequestFailure(0, L10n.t(R.string.belka_str_005))) }
             return
         }
-        worker.execute {
+        netWorker.execute {
             // Раньше оба колбэка молча терялись, если во время запроса сеть
             // переподключилась: флаг загрузки чата оставался true навсегда.
             val lost = RequestFailure(0, L10n.t(R.string.belka_str_005))
@@ -710,6 +721,18 @@ class NativeActivity : Activity() {
             BelkaIcon.CHAT,
             avatar = item.optString("avatar_emoji"),
             unread = item.optInt("unread"),
+        )
+    }
+
+    internal fun friendRows(friends: List<JSONObject>): List<DirectoryRow> = friends.map { friend ->
+        DirectoryRow(
+            friend.optString("display_name").ifBlank { friend.optString("username") },
+            when {
+                !friend.optBoolean("online") -> L10n.t(R.string.belka_str_092)
+                friend.optString("presence_status") == "dnd" -> L10n.t(R.string.belka_str_presence_dnd)
+                else -> L10n.t(R.string.belka_str_091)
+            },
+            BelkaIcon.FRIENDS, friend.optString("avatar_emoji"),
         )
     }
 
@@ -4175,6 +4198,7 @@ class NativeActivity : Activity() {
         calls?.close()
         connection?.let { active -> worker.execute { active.close() } }
         worker.shutdown()
+        netWorker.shutdown()
         super.onDestroy()
     }
 }

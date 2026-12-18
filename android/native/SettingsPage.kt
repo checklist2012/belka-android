@@ -158,9 +158,10 @@ import org.json.JSONObject
             L10n.t(R.string.belka_theme_steel), L10n.t(R.string.belka_theme_charcoal),
         )
         val currentTheme = prefs.getInt("theme", 0)
-        themes.chunked(4).forEach { rowThemes ->
+        themes.chunked(4).forEachIndexed { row, rowThemes ->
             val themeRow = horizontal()
-            rowThemes.forEach { (index, label) ->
+            rowThemes.forEachIndexed { column, label ->
+                val index = row * 4 + column
                 val palette = BelkaStyle.themeAt(index)
                 val selected = currentTheme == index
                 val holder = FrameLayout(this).apply {
