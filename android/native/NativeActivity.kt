@@ -726,7 +726,7 @@ class NativeActivity : Activity() {
 
     internal fun directory(active: Page.Directory) {
         val content = vertical()
-        header(content, "Belka", subtitle = identity?.username.orEmpty()).addView(networkChip())
+        header(content, "Belka", subtitle = myDisplayName.ifBlank { identity?.username.orEmpty() }).addView(networkChip())
         val tools = vertical().apply { setPadding(dp(16), dp(12), dp(16), dp(6)) }
         tools.addView(text(active.type, 27, bold = true))
         content.addView(tools)
@@ -1463,8 +1463,8 @@ class NativeActivity : Activity() {
                     setPadding(dp(8), dp(8), dp(8), dp(8))
                     background = shape(BelkaStyle.raised, BelkaStyle.RADIUS, BelkaStyle.outline)
                     val identityRow = horizontal()
-                    identityRow.addView(avatar(invite.optString("username"), invite.optString("avatar_emoji"), BelkaIcon.FRIENDS, 40))
-                    identityRow.addView(text(invite.optString("username"), 16, bold = true).apply {
+                    identityRow.addView(avatar(invite.optString("display_name").ifBlank { invite.optString("username") }, invite.optString("avatar_emoji"), BelkaIcon.FRIENDS, 40))
+                    identityRow.addView(text(invite.optString("display_name").ifBlank { invite.optString("username") }, 16, bold = true).apply {
                         setPadding(dp(10), dp(6), 0, 0)
                     })
                     addView(identityRow)
@@ -1542,7 +1542,7 @@ class NativeActivity : Activity() {
             content.addView(participants)
             request({ (it.get("/conversations/${active.place.id}/members") as JSONArray).objects() }) { members ->
                 participants.text = members.joinToString(" · ") {
-                    listOf(it.optString("avatar_emoji").trim(), it.optString("username"))
+                    listOf(it.optString("avatar_emoji").trim(), userLabel(it))
                         .filter(String::isNotBlank).joinToString(" ")
                 }
             }
@@ -2417,8 +2417,11 @@ class NativeActivity : Activity() {
                     myDisplayName = nickname
                     prefs.edit().putString("myDisplayName", nickname).apply()
                 }
-                cachedChatRows.firstOrNull { it.getLong("id") == uid }?.let {
-                    if (it.optString("kind") == "dm") it.put("name", nickname)
+                // ids бесед != ids пользователей: перечитываем список, чтобы
+                // заголовки личек обновились у всех, кто видит собеседника.
+                request({ api -> (api.get("/conversations") as JSONArray).objects() }) { rows ->
+                    cachedChatRows = rows
+                    refreshChatList()
                 }
                 refreshChatList()
                 if (page == Page.Settings) settingsPage()
@@ -2789,7 +2792,7 @@ class NativeActivity : Activity() {
             }
             val own = participants.firstOrNull { it.optLong("user_id") == me?.id }
             if (me != null) {
-                addView(participantTile(me.username, own?.optString("avatar_emoji").orEmpty(),
+                addView(participantTile(myDisplayName.ifBlank { me.username }, own?.optString("avatar_emoji").orEmpty(),
                     when {
                         client.deafened -> L10n.t(R.string.belka_str_239)
                         client.muted || !hasMic() -> L10n.t(R.string.belka_str_240)
@@ -3007,7 +3010,7 @@ class NativeActivity : Activity() {
                 }
             })
         }
-        alertBuilder().setTitle(member.optString("username")).setView(body)
+        alertBuilder().setTitle(userLabel(member)).setView(body)
             .setPositiveButton(L10n.t(R.string.belka_str_180), null).showThemed()
     }
 
@@ -3160,12 +3163,12 @@ class NativeActivity : Activity() {
             alertBuilder().setTitle(L10n.t(R.string.belka_str_347))
                 .setItems(rows.map { row ->
                     val kind = if (row.optString("kind") == "sponsor") L10n.t(R.string.belka_str_327) else L10n.t(R.string.belka_str_348)
-                    "$kind · ${row.optString("username")} · ${row.optString("url")}"
+                    "$kind · ${row.optString("display_name").ifBlank { row.optString("username") }} · ${row.optString("url")}"
                 }.toTypedArray()) { _, index ->
                     val row = rows[index]
                     val kind = if (row.optString("kind") == "sponsor") L10n.t(R.string.belka_str_327) else L10n.t(R.string.belka_str_348)
                     alertBuilder().setTitle(kind)
-                        .setMessage("${row.optString("username")}\n${row.optString("url")}\n${row.optString("note")}")
+                        .setMessage("${row.optString("display_name").ifBlank { row.optString("username") }}\n${row.optString("url")}\n${row.optString("note")}")
                         .setPositiveButton(L10n.t(R.string.belka_str_349)) { _, _ -> reviewRequest(row.getLong("id"), true) }
                         .setNeutralButton(L10n.t(R.string.belka_str_201)) { _, _ -> reviewRequest(row.getLong("id"), false) }
                         .setNegativeButton(L10n.t(R.string.belka_str_121), null).showThemed()
@@ -3460,7 +3463,7 @@ class NativeActivity : Activity() {
         }
         minHeight = dp(48)
         setPadding(dp(13), dp(9), dp(13), dp(9))
-        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
     }
 
     internal fun button(label: String, primary: Boolean = false, icon: BelkaIcon? = null, action: () -> Unit) =
@@ -3507,7 +3510,7 @@ class NativeActivity : Activity() {
         }
 
     internal fun fullWidth(container: LinearLayout, view: View) {
-        container.addView(view, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        container.addView(view, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
     }
 
     internal fun card() = vertical().apply {

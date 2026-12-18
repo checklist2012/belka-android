@@ -69,6 +69,8 @@ import org.json.JSONObject
         fullWidth(account, button(L10n.t(R.string.belka_str_nickname_change)) {
             prompt(L10n.t(R.string.belka_str_nickname_new)) { nick ->
                 request({ it.post("/me/nickname", obj("nickname" to nick)) }) {
+                    myDisplayName = nick
+                    prefs.edit().putString("myDisplayName", nick).apply()
                     toast(L10n.t(R.string.belka_str_nickname_done))
                     settingsPage()
                 }
