@@ -1597,7 +1597,7 @@ class NativeActivity : Activity() {
         val adapter = object : ArrayAdapter<ChatMessage>(this, android.R.layout.simple_list_item_1) {
             override fun isEnabled(position: Int) = false
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
-                ((convertView as? MessageBubble) ?: MessageBubble()).apply { bind(requireNotNull(getItem(position))) }
+                ((convertView as? MessageBubble) ?: MessageBubble()).apply { bind(requireNotNull(getItem(position)), position) }
         }
         list.adapter = adapter
         list.setOnScrollListener(object : android.widget.AbsListView.OnScrollListener {
@@ -2350,9 +2350,15 @@ class NativeActivity : Activity() {
 
     internal fun event(type: String, data: JSONObject) {
         val client = calls ?: return
-        if (client.place != null) {
+        // Не дёргаем IPC сервиса на каждом speak-событии: только когда
+        // реально меняется состав/состояние звонка.
+        val serviceRelevant = type in setOf(
+            "call_changed", "voice_presence", "voice_user_joined", "voice_user_left",
+            "media_ready", "call_accepted", "call_moved", "voice_replaced",
+        )
+        if (client.place != null && serviceRelevant) {
             pushCallService(projection = screenCapturer != null)
-        } else if (callForeground) {
+        } else if (client.place == null && callForeground) {
             stopService(Intent(this, CallService::class.java))
             callForeground = false
         }
@@ -2485,9 +2491,12 @@ class NativeActivity : Activity() {
         }
         if (type in listOf("call_accepted", "call_moved") && client.place != null && page != Page.Call) show(Page.Call, true)
         if (page == Page.Call && client.place == null) goBack()
-        // Кадры видео идут пачками: полная перестройка плиток на каждый кадр
-        // забивала UI-поток и давала секунды отставания у собеседников.
-        refreshCallControls()
+        // Лёгкие события не перестраивают весь UI звонка — только состав
+        // и состояние медиа требуют полного обновления плиток.
+        if (type !in setOf("voice_speaking", "voice_reaction", "voice_activity",
+                "nickname_changed", "message_reactions", "message")) {
+            refreshCallControls()
+        }
     }
 
     /** Наша мелодия звонка, а не системный рингтон телефона. */
@@ -3834,7 +3843,7 @@ class NativeActivity : Activity() {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
 
-        fun bind(item: ChatMessage) {
+        fun bind(item: ChatMessage, position: Int) {
             val edge = if (item.own) Gravity.END else Gravity.START
             alignment.gravity = edge
             bubble.gravity = edge
@@ -3842,7 +3851,6 @@ class NativeActivity : Activity() {
             bubble.removeAllViews()
             if (item.own) { bubble.addView(content); bubble.addView(authorAvatar) }
             else { bubble.addView(authorAvatar); bubble.addView(content) }
-            val position = messageAdapter?.getPosition(item) ?: -1
             val previous = if (position > 0) messageAdapter?.getItem(position - 1) else null
             // Стопка — любые подряд сообщения одного автора, без привязки к минуте.
             val grouped = previous != null && previous.userId == item.userId && item.userId > 0 &&
