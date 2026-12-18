@@ -389,3 +389,7 @@ SDK/NDK，密钥取自以上机密。
 
 MIT——见仓库根目录的 `LICENSE` 文件。
 第三方组件许可证：`android/THIRD-PARTY-NOTICES.md`、`android/licenses/`。
+
+## 添加实例
+
+实例保存在每个仓库根目录的 `instances.json`。提交 PR，在 `clearnet` 或 `ygg` 数组加入 `{"name":"名称","url":"https://..."}`。服务端会读取两个 GitHub 文件及数据目录里的本地 `instances.json`，按 URL 去重。

@@ -413,3 +413,7 @@ SHA-256 जाँच के साथ `/updates/android/belka.apk` डाउन�
 
 MIT — रिपॉज़िटरी रूट में `LICENSE` फ़ाइल देखें।
 तृतीय-पक्ष घटकों के लाइसेंस: `android/THIRD-PARTY-NOTICES.md`, `android/licenses/`।
+
+## इंस्टेंस जोड़ें
+
+इंस्टेंस हर रिपॉज़िटरी के रूट में `instances.json` में हैं। `clearnet` या `ygg` सरणी में `{"name":"नाम","url":"https://..."}` जोड़कर PR भेजें। सर्वर दोनों GitHub файल और डेटा निर्देशिका का स्थानीय `instances.json` पढ़ते हैं; URL डुप्लिकेट हटाए जाते हैं।

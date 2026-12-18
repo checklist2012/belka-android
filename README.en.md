@@ -426,3 +426,7 @@ If Belka is useful to you, you can support its creators and developers directly 
 
 MIT — see the `LICENSE` file at the repository root.
 Third-party component licenses: `android/THIRD-PARTY-NOTICES.md`, `android/licenses/`.
+
+## Adding an instance
+
+Instances live in `instances.json` at each repository root. Open a PR adding `{"name":"Name","url":"https://..."}` to the `clearnet` or `ygg` array. Servers read both GitHub files plus the local `instances.json` in the data directory; URLs are deduplicated.
