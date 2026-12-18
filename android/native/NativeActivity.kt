@@ -3504,7 +3504,6 @@ class NativeActivity : Activity() {
             meta.maxWidth = max
             message.maxWidth = max
             replyQuote.maxWidth = max
-            reactionRow.setMaxWidth(max)
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
 
