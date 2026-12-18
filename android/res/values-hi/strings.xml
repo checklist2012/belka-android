@@ -11,10 +11,7 @@
     <string name="belka_str_009">फ़ाइल किसी भी सेवा पर अपलोड नहीं हुई</string>
     <string name="belka_str_010">GoFile ने अपलोड सर्वर नहीं दिया</string>
     <string name="belka_str_011">GoFile ने लिंक नहीं लौटाया</string>
-    <string name="belka_str_012">📎 फ़ाइल:</string>
     <string name="belka_str_013">फ़ाइल</string>
-    <string name="belka_str_014">.format(size / 1073741824.0)} GB</string>
-    <string name="belka_str_015">.format(size / 1048576.0)} MB</string>
     <string name="belka_str_016">खाता कुंजी मेल नहीं खाती</string>
     <string name="belka_str_017">अमान्य सार्वजनिक कुंजी</string>
     <string name="belka_str_018">इस संदेश के लिए आपके पास कोई कुंजी नहीं है</string>
@@ -34,11 +31,6 @@
     <string name="belka_str_032">कनेक्शन</string>
     <string name="belka_str_033">दूसरा सर्वर चुनें</string>
     <string name="belka_str_034">सर्वर अनुपलब्ध</string>
-    <string name="belka_str_035">Clearnet उपलब्ध है</string>
-    <string name="belka_str_036">आप अभी Yggdrasil पर हैं। इंटरनेट सामान्य चल रहा हो तो Clearnet पर जा सकते हैं — वहाँ खाता अलग है।</string>
-    <string name="belka_str_037">संकेत सेटिंग्स में बंद किया जा सकता है।</string>
-    <string name="belka_str_038">Clearnet पर जाएँ</string>
-    <string name="belka_str_039">अभी नहीं</string>
     <string name="belka_str_040">चैट</string>
     <string name="belka_str_041">Yggdrasil से संपर्क नहीं</string>
     <string name="belka_str_042">मेरा सर्वर</string>
@@ -68,7 +60,6 @@
     <string name="belka_str_066">उपनाम और पासवर्ड डालें</string>
     <string name="belka_str_067">कुंजियाँ तैयार हो रही हैं…</string>
     <string name="belka_str_068">कोड</string>
-    <string name="belka_str_069">कनेक्शन सेटिंग्स</string>
     <string name="belka_str_070">लोड हो रहा है…</string>
     <string name="belka_str_071">नया DM</string>
     <string name="belka_str_072">संपर्क का उपनाम</string>
@@ -79,15 +70,12 @@
     <string name="belka_str_077">टेक्स्ट चैनल</string>
     <string name="belka_str_078">अभी कोई चैट नहीं\nनई निजी चैट से शुरू करें</string>
     <string name="belka_str_079">बातचीत हटाएँ?</string>
-    <string name="belka_str_080">)}» सभी सदस्यों के लिए सर्वर से हटा दिया जाएगा।</string>
     <string name="belka_str_081">बातचीत हटाई गई</string>
     <string name="belka_str_082">दोस्त</string>
     <string name="belka_str_083">दोस्त जोड़ें</string>
     <string name="belka_str_084">दोस्त का उपनाम</string>
     <string name="belka_str_085">आवेदन भेजा गया</string>
-    <string name="belka_str_086">इनकमिंग अनुरोध</string>
     <string name="belka_str_087">लोग खोजें</string>
-    <string name="belka_str_088">खोजें</string>
     <string name="belka_str_089">प्रोफ़ाइल खोलें</string>
     <string name="belka_str_090">कोई नहीं मिला</string>
     <string name="belka_str_091">ऑनलाइन</string>
@@ -116,7 +104,6 @@
     <string name="belka_str_114">वॉइस चैनल</string>
     <string name="belka_str_115">इस सर्वर पर अभी कोई चैनल नहीं</string>
     <string name="belka_str_116">चैनल हटाएँ?</string>
-    <string name="belka_str_117">)}» और उसका पत्राचार हटा दिया जाएगा।</string>
     <string name="belka_str_118">सर्वर सदस्य</string>
     <string name="belka_str_119">सदस्य लोड हो रहे हैं…</string>
     <string name="belka_str_120">अभी कोई सदस्य नहीं</string>
@@ -128,7 +115,6 @@
     <string name="belka_str_126">नाम डालें</string>
     <string name="belka_str_127">चैनल बनाया गया</string>
     <string name="belka_str_128">· मालिक</string>
-    <string name="belka_str_129">· रैंक</string>
     <string name="belka_str_130">बिना अनुमतियों के</string>
     <string name="belka_str_131">नई भूमिका</string>
     <string name="belka_str_132">नाम</string>
@@ -136,18 +122,15 @@
     <string name="belka_str_134">रंग</string>
     <string name="belka_str_135">#rrggbb या खाली</string>
     <string name="belka_str_136">बिना रंग</string>
-    <string name="belka_str_137">रैंक</string>
     <string name="belka_str_138">अनुमतियाँ</string>
     <string name="belka_str_139">भूमिका हटाएँ</string>
     <string name="belka_str_140">भूमिका हटाएँ?</string>
-    <string name="belka_str_141">)}» हटा दिया जाएगा, और उसके सदस्य उस तक नहीं पहुँच पाएँगे।</string>
     <string name="belka_str_142">भूमिका हटाई गई</string>
     <string name="belka_str_143">सहेजें</string>
     <string name="belka_str_144">भूमिका सहेजी गई</string>
     <string name="belka_str_145">आमंत्रण कोड या लिंक चिपकाएँ</string>
     <string name="belka_str_146">आप सर्वर में शामिल हुए</string>
     <string name="belka_str_147">सभी Belka सर्वर</string>
-    <string name="belka_str_148">)} प्रतिभागी</string>
     <string name="belka_str_149">· आप सदस्य हैं</string>
     <string name="belka_str_150">कलाकार</string>
     <string name="belka_str_151">स्पॉन्सर</string>
@@ -197,7 +180,6 @@
     <string name="belka_str_195">उपनाम मेल नहीं खाता</string>
     <string name="belka_str_196">खाता हटाएँ?</string>
     <string name="belka_str_197">खाता हटा दिया गया</string>
-    <string name="belka_str_198">कोई आवेदन नहीं</string>
     <string name="belka_str_199">आवेदन</string>
     <string name="belka_str_200">स्वीकार करें</string>
     <string name="belka_str_201">अस्वीकार करें</string>
@@ -221,7 +203,6 @@
     <string name="belka_str_react">प्रतिक्रिया जोड़ें</string>
     <string name="belka_str_delete_server">सर्वर हटाएँ</string>
     <string name="belka_fmt_server_delete">“%1$s” सर्वर और उसकी सामग्री हटाएँ?</string>
-    <string name="belka_str_load_older">पुराने संदेश लोड करें</string>
     <string name="belka_str_presence_title">ऑनलाइन स्थिति</string>
     <string name="belka_str_presence_online">ऑनलाइन</string>
     <string name="belka_str_presence_dnd">परेशान न करें</string>
@@ -293,10 +274,6 @@
     <string name="belka_str_274">आप Yggdrasil पर हैं — इंटरनेट के ऊपर नेटवर्क: सेंसरशिप और श्वेत सूचियों में भी काम करता है। Clearnet खाता अलग है; फिर लॉग इन या रजिस्टर करना होगा।</string>
     <string name="belka_str_275">आप Clearnet पर हैं — साधारण इंटरनेट। साधारण इंटरनेट अनुपलब्ध हो तो Yggdrasil चाहिए; वहाँ खाता अलग है।</string>
     <string name="belka_str_276">इस बटन से कभी भी सर्वर बदल सकते हैं। स्विच पर सक्रिय कॉल समाप्त होगी।</string>
-    <string name="belka_str_277">Clearnet संकेत कभी न दिखाएँ</string>
-    <string name="belka_str_278">Clearnet संकेत फिर नहीं दिखेगा</string>
-    <string name="belka_str_279">Clearnet संकेत फिर चालू है</string>
-    <string name="belka_str_280">«Clearnet उपलब्ध है» संकेत कभी न दिखाएँ</string>
     <string name="belka_str_281">पृष्ठभूमि कार्य: बैटरी पर बिना सीमा — कॉल और Ygg नेटवर्क पृष्ठभूमि में नहीं सोएँगे।</string>
     <string name="belka_str_282">पृष्ठभूमि कार्य: ऐप मिनिमाइज़ हो तो बैटरी कॉल और Ygg नेटवर्क को सुला सकती है। बैटरी पर बिना सीमा कार्य अनुमति दें।</string>
     <string name="belka_str_283">पृष्ठभूमि में कार्य की अनुमति दें</string>
@@ -403,11 +380,9 @@
     <string name="belka_fmt_006">लॉगिन · %1$s</string>
     <string name="belka_fmt_007">«%1$s» और उसके सभी चैनल स्थायी रूप से हटा दिए जाएँगे।</string>
     <string name="belka_fmt_008">«%1$s» का निमंत्रण</string>
-    <string name="belka_fmt_009">कोड: %1$s\n\n%2$s/?invite=%1$s</string>
     <string name="belka_fmt_010">भूमिकाएँ · %1$s</string>
     <string name="belka_fmt_011">भूमिका «%1$s» हटाई जाएगी; उसके सदस्य सर्वर पर बिना भूमिका रहेंगे।</string>
     <string name="belka_fmt_012">भूमिका «%1$s»</string>
-    <string name="belka_fmt_013">%1$s का अनुरोध स्वीकार करें?</string>
     <string name="belka_fmt_014">अधिकतम %1$s वर्ण</string>
     <string name="belka_fmt_015">वॉइस रिकॉर्डिंग असफल: %1$s</string>
     <string name="belka_fmt_016">वॉइस संदेश नहीं गया: %1$s</string>
@@ -508,4 +483,7 @@
     <string name="belka_str_delete_account_done">खाता पूरी तरह हटाया गया</string>
     <string name="belka_str_cancel_voice">वॉइस मैसेज वापस लें</string>
     <string name="belka_str_cancel_voice_q">यह वॉइस मैसेज सभी के लिए हटाएँ?</string>
+    <string name="belka_str_nickname_change">उपनाम बदलें</string>
+    <string name="belka_str_nickname_new">नया उपनाम (2–32 अक्षर)</string>
+    <string name="belka_str_nickname_done">उपनाम अपडेट हो गया</string>
 </resources>

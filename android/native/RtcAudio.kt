@@ -124,10 +124,14 @@ internal class RtcAudio(
                     override fun onCreateSuccess(description: SessionDescription?) {
                         if (description == null) return
                         connection.setLocalDescription(object : SimpleSdp() {}, description)
-                        signal(id, JSONObject().put("sdp", JSONObject().apply {
-                            put("type", description.type.canonicalForm())
-                            put("sdp", description.description)
-                        }))
+                        signal(id, JSONObject()
+                            .put("sdp", JSONObject().apply {
+                                put("type", description.type.canonicalForm())
+                                put("sdp", description.description)
+                            })
+                            // Микрофон Android идёт через WS-релей, RTC только
+                            // принимает: web не должен глушить рабочий релей.
+                            .put("caps", JSONObject().put("send", false).put("recv", true)))
                     }
                 }, MediaConstraints())
             }

@@ -240,7 +240,6 @@ internal class Calls(
 
     fun addFriendToCall(username: String) {
         val destination = place ?: return
-        if (destination.kind != "group") return
         command("call_add", destination.id, obj("username" to username))
     }
 

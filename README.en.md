@@ -28,24 +28,11 @@ the server runs on your hardware (a VPS or a home router), and the Android
 client is a native app without WebView that handles both the regular internet
 (Clearnet) and the closed Yggdrasil network out of the box.
 
-## What's new in 2.43
-
-- **Gap-free account numbers**: when an account is deleted, later public numbers shift down (11 becomes 10). The internal id stays unchanged, so old messages, keys and sessions keep working.
-- **Real full delete**: the server now removes reactions, invites, blocks, voice files and live tokens. Self-delete with password/TOTP is available in Android and on the web.
-- **Voice recall**: the sender can delete their voice message for everyone from the context menu; the server removes both the file and the message row.
-- **Update check**: the Android button downloads the APK hosted by the server (data dir or USB flash) again; the update dialog is no longer suppressed after an automatic check.
-- **Patch notes**: admins can delete "What's new" entries.
-## What's new in 2.42
-
-- **Message stacks**: messages from the same author within one minute are grouped — the nickname, time and date are shown once per stack instead of above every bubble.
-- **Replies**: tapping the shortened quote jumps to the original message and highlights it, including older loaded history.
-- **Reactions**: 👎, 👏 and 🤔 added. Up to 10 different reactions per message; your own are highlighted and the picker stays open for multiple picks.
-- **Language**: fixed repeated language switching. "System" now really restores the device locale, and the setting always matches the UI.
-- **Layout**: the "+" button in the chat header no longer overlaps the call button.
-- **Tester badge**: admins grant and revoke it from a user's profile; shown as a "🧪 Tester" pill.
-- **Files on Yggdrasil**: uploads go directly from the phone's IP, bypassing the built-in yggstack/SOCKS5; providers are ordered by latency and a failed ping no longer blocks uploads.
-
 ## Features
+- **Messages and reactions**: consecutive messages from one author stack without repeating the nickname; time/date are minimal at the bottom of the bubble. Up to 10 reactions including 👎; reply quotes jump to the original message.
+- **Calls**: add a friend from the call screen — a 1:1 call becomes a group call and the invitee gets an accept/decline incoming call.
+- **Account**: the display nickname changes independently from the login (once per 7 days) without breaking E2E keys or friends; full self-delete is available. "Check for updates" picks an APK compatible with the server.
+
 - **UI in four languages** — Russian, English, Chinese and Hindi; the language follows your system locale or can be picked in settings.
 - **Admin limits & cleanup** — a Belka administrator tunes instance limits (message length, messages per chat before wipe, channels, voice, groups), toggles weekly auto-cleanup and can wipe all messages now; same in Android.
 - **WebRTC (experimental)** — an administrator enables P2P media with one checkbox; Android and web connect directly, and the websocket relay remains an automatic fallback.

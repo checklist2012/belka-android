@@ -146,6 +146,7 @@ class NativeActivity : Activity() {
     internal var chatDotsRunnable: Runnable? = null
     internal var refreshAgain = false
     internal var isAdmin = false
+    internal var myDisplayName = ""
     internal var callForeground = false
     internal var totpEnabled = false
     internal var messageAdapter: ArrayAdapter<ChatMessage>? = null
@@ -483,6 +484,7 @@ class NativeActivity : Activity() {
         request({ (it.get("/me") as JSONObject) }) {
             isAdmin = it.optBoolean("is_admin")
             totpEnabled = it.optBoolean("totp_enabled")
+            myDisplayName = it.optString("display_name").ifBlank { it.optString("username") }
             if (page == Page.Settings) show(Page.Settings)
         }
     }
@@ -1057,7 +1059,8 @@ class NativeActivity : Activity() {
 
     // У ника никаких значков нет: награды видны только плашками внутри
     // всплывающего профиля. Здесь остаётся просто имя.
-    internal fun userLabel(user: JSONObject): String = user.optString("username")
+    internal fun userLabel(user: JSONObject): String =
+        user.optString("display_name").ifBlank { user.optString("username") }
 
     internal fun parseColor(value: String?): Int? =
         value?.takeIf { it.matches(Regex("#[0-9a-fA-F]{6}")) }?.let { runCatching { Color.parseColor(it) }.getOrNull() }
@@ -1112,6 +1115,7 @@ class NativeActivity : Activity() {
         // Внутренний id по-прежнему используется для API и E2E-ключей.
         val accountNo = profile.optLong("account_no", userId)
         val username = profile.optString("username")
+        val displayName = profile.optString("display_name").ifBlank { username }
         val isSelf = userId == me.id
         val badges = profile.optString("badge").split('+').filter(String::isNotBlank)
         val content = vertical().apply { setPadding(dp(18), dp(14), dp(18), dp(10)) }
@@ -1121,7 +1125,7 @@ class NativeActivity : Activity() {
         val roleColor = parseColor(profile.optJSONObject("role")?.optString("color"))
         head.addView(vertical().apply {
             setPadding(dp(12), 0, 0, 0)
-            addView(text(username, 19, roleColor ?: BelkaStyle.ink, bold = true).apply { limitLine() })
+            addView(text(displayName, 19, roleColor ?: BelkaStyle.ink, bold = true).apply { limitLine() })
             val sub = buildString {
                 if (profile.has("id")) append('#').append(accountNo)
                 if (online != null) append(" · ").append(if (online) L10n.t(R.string.belka_str_091) else L10n.t(R.string.belka_str_092))
@@ -1322,9 +1326,17 @@ class NativeActivity : Activity() {
         dialog.window?.setBackgroundDrawable(InsetDrawable(shape(BelkaStyle.raised, 18, BelkaStyle.outline), dp(12)))
     }
 
+    /** Диалог поверх чата: плавающая кнопка «Вернуться в звонок» мешает
+     *  нажимать пункты меню сообщения (особенно отзыв голосового). */
+    internal fun AlertDialog.Builder.showOverChat(): AlertDialog {
+        val previous = returnButton?.visibility ?: View.GONE
+        returnButton?.visibility = View.GONE
+        return show().apply { setOnDismissListener { returnButton?.visibility = previous } }
+    }
+
     internal fun confirmDialog(title: String, message: String, action: () -> Unit) {
         val dialog = AlertDialog.Builder(this).setTitle(title).setMessage(message)
-            .setPositiveButton(L10n.t(R.string.belka_str_179), null).setNegativeButton(L10n.t(R.string.belka_str_051), null).show()
+            .setPositiveButton(L10n.t(R.string.belka_str_179), null).setNegativeButton(L10n.t(R.string.belka_str_051), null).showOverChat()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { dialog.dismiss(); action() }
     }
 
@@ -2350,7 +2362,9 @@ class NativeActivity : Activity() {
         if (destination == null) { goBack(); return }
         val content = vertical()
         val top = header(content, destination.name, true, L10n.t(R.string.belka_str_236))
-        if (destination.kind == "group") top.addView(iconButton(BelkaIcon.ADD, L10n.t(R.string.belka_str_call_add_friend)) {
+        // Добавление друга в личный звонок превращает его в групповой
+        // (сервер шлёт call_moved) — показываем кнопку в обоих случаях.
+        top.addView(iconButton(BelkaIcon.ADD, L10n.t(R.string.belka_str_call_add_friend)) {
             inviteFriendToCall(client)
         })
         val labelRow = horizontal().apply { setPadding(dp(18), dp(10), dp(12), dp(4)) }
@@ -3162,7 +3176,10 @@ class NativeActivity : Activity() {
             text = value
             textSize = size.toFloat()
             setTextColor(ink)
-            if (bold) setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            if (bold) // Явно заданный Typeface.DEFAULT на Android 13 рвет callback-цепочку
+            // системного emoji-шрифта: часть эмодзи становится невидимой.
+            // null + стиль сохраняет стандартную цепочку шрифтов.
+            setTypeface(null, Typeface.BOLD)
         }
 
     internal fun TextView.limitLine() {
@@ -3190,7 +3207,10 @@ class NativeActivity : Activity() {
             text = label
             textSize = 14f
             isAllCaps = false
-            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            // Явно заданный Typeface.DEFAULT на Android 13 рвет callback-цепочку
+            // системного emoji-шрифта: часть эмодзи становится невидимой.
+            // null + стиль сохраняет стандартную цепочку шрифтов.
+            setTypeface(null, Typeface.BOLD)
             stateListAnimator = null
             val foreground = if (primary) onColor(accent) else BelkaStyle.ink
             setTextColor(ColorStateList(
@@ -3459,7 +3479,10 @@ class NativeActivity : Activity() {
 
     internal inner class MessageBubble : FrameLayout(this@NativeActivity) {
         private val meta = text("", 12, BelkaStyle.muted)
-        private val timeView = text("", 11, BelkaStyle.muted)
+        private val timeView = text("", 10, BelkaStyle.muted).apply {
+            gravity = Gravity.END
+            setPadding(dp(12), dp(2), dp(12), dp(5))
+        }
         private val message = text("", 15).apply {
             setPadding(dp(12), dp(8), dp(12), dp(8))
             setLineSpacing(dp(2).toFloat(), 1f)
@@ -3500,8 +3523,10 @@ class NativeActivity : Activity() {
             setPadding(dp(6), dp(2), dp(6), dp(2))
         }
         private val bubble = vertical().apply {
-            addView(meta); addView(timeView); addView(replyQuote); addView(message); addView(inviteButton)
+            addView(replyQuote); addView(message); addView(inviteButton)
             addView(voiceRow); addView(fileCard); addView(reactionRow)
+            // Время/дата внутри бабла, снизу, минималистично.
+            addView(timeView)
         }
         private val alignment = LayoutParams(-2, -2)
 
@@ -3532,16 +3557,15 @@ class NativeActivity : Activity() {
             }
             val position = messageAdapter?.getPosition(item) ?: -1
             val previous = if (position > 0) messageAdapter?.getItem(position - 1) else null
+            // Стопка — любые подряд сообщения одного автора, без привязки к минуте.
             val grouped = previous != null && previous.userId == item.userId && item.userId > 0 &&
                 previous.id > 0 && item.id > 0 && item.replyToId == null &&
-                previous.timestamp > 0 && item.timestamp > 0 &&
-                previous.timestamp / 60 == item.timestamp / 60
-            // Заголовок (ник + время + дата) показываем один раз на стопку:
-            // сообщения одного автора в одну минуту идут под общим заголовком.
-            meta.visibility = if (grouped) View.GONE else View.VISIBLE
+                previous.replyToId == null
+            // Ника над сообщениями больше нет: время и дата живут внизу бабла.
+            meta.visibility = View.GONE
             timeView.text = if (item.timestamp > 0)
-                SimpleDateFormat("HH:mm · dd.MM.yyyy", Locale.getDefault()).format(Date(item.timestamp * 1000)) else ""
-            timeView.visibility = if (!grouped && item.timestamp > 0) View.VISIBLE else View.GONE
+                SimpleDateFormat("HH:mm · dd.MM", Locale.getDefault()).format(Date(item.timestamp * 1000)) else ""
+            timeView.visibility = if (item.timestamp > 0) View.VISIBLE else View.GONE
             setPadding(0, if (grouped) dp(1) else dp(5), 0, dp(1))
             replyQuote.text = item.replyPreview.orEmpty()
             replyQuote.visibility = if (item.replyPreview == null) View.GONE else View.VISIBLE
@@ -3549,8 +3573,8 @@ class NativeActivity : Activity() {
             replyQuote.setOnClickListener { _ ->
                 item.replyToId?.let(::scrollToMessage)
             }
-            meta.isClickable = item.userId > 0
-            meta.setOnClickListener { if (item.userId > 0) openProfile(item.userId, item.serverId) }
+            meta.isClickable = false
+            meta.setOnClickListener(null)
             message.text = item.body
             val inviteCode = Regex("""(?:invite=|/invites/)([A-Za-z0-9_-]+)""")
                 .find(item.body)?.groupValues?.getOrNull(1)
@@ -3601,7 +3625,7 @@ class NativeActivity : Activity() {
                                     }
                                 }
                                 .setNegativeButton(L10n.t(R.string.belka_str_051), null)
-                                .show()
+                                .showOverChat()
                         }
                         showPicker()
                     }
@@ -3622,7 +3646,7 @@ class NativeActivity : Activity() {
                     AlertDialog.Builder(this@NativeActivity)
                         .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
                         .setNegativeButton(L10n.t(R.string.belka_str_051), null)
-                        .show()
+                        .showOverChat()
                 }
                 true
             }

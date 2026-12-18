@@ -1,14 +1,8 @@
 package space.djparkour.belka
 
 import android.app.AlertDialog
-import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.InsetDrawable
-import android.graphics.drawable.RippleDrawable
 import android.os.PowerManager
-import android.provider.Settings as SystemSettings
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -22,7 +16,6 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import org.json.JSONObject
 
 // Страница настроек вынесена из NativeActivity без изменения поведения:
@@ -65,13 +58,21 @@ import org.json.JSONObject
         content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val account = settingsCard(groups, L10n.t(R.string.belka_str_260))
         val profile = horizontal()
-        profile.addView(avatar(identity?.username.orEmpty(), prefs.getString("avatarEmoji", "").orEmpty(), BelkaIcon.FRIENDS, 40))
-        profile.addView(text(identity?.username.orEmpty(), 17, bold = true).apply {
+        profile.addView(avatar(myDisplayName.ifBlank { identity?.username.orEmpty() }, prefs.getString("avatarEmoji", "").orEmpty(), BelkaIcon.FRIENDS, 40))
+        profile.addView(text(myDisplayName.ifBlank { identity?.username.orEmpty() }, 17, bold = true).apply {
             setPadding(dp(10), 0, 0, 0)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         account.addView(profile)
         fullWidth(account, button(L10n.t(R.string.belka_str_261), icon = BelkaIcon.FRIENDS) {
             identity?.let { openProfile(it.id) }
+        })
+        fullWidth(account, button(L10n.t(R.string.belka_str_nickname_change)) {
+            prompt(L10n.t(R.string.belka_str_nickname_new)) { nick ->
+                request({ it.post("/me/nickname", obj("nickname" to nick)) }) {
+                    toast(L10n.t(R.string.belka_str_nickname_done))
+                    show(Page.Settings)
+                }
+            }
         })
         fullWidth(account, button(if (totpEnabled) L10n.t(R.string.belka_str_262) else L10n.t(R.string.belka_str_263),
             icon = BelkaIcon.LOCK, action = ::configureTotp))
