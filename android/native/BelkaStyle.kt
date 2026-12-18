@@ -13,12 +13,12 @@ internal object BelkaStyle {
     // обнуляет его через corner() в NativeActivity.
     const val RADIUS = 12
     // Палитра меняется в настройках: храним индекс темы и подставляем цвета.
-    var background = 0xff000000.toInt()
-    var surface = 0xff0a0a0a.toInt()
-    var raised = 0xff141414.toInt()
-    var outline = 0xff2a2a2a.toInt()
-    var ink = 0xffffffff.toInt()
-    var muted = 0xffb3b3b3.toInt()
+    var background = 0xff110e0d.toInt()
+    var surface = 0xff1a1513.toInt()
+    var raised = 0xff241d1a.toInt()
+    var outline = 0xff392f2a.toInt()
+    var ink = 0xfff6efeb.toInt()
+    var muted = 0xffc2b1a7.toInt()
     // Акцент не выбирается отдельно: он запечён в каждую тему и сочетается с фоном.
     var accent = 0xffffffff.toInt()
 
@@ -29,7 +29,7 @@ internal object BelkaStyle {
 
     /** 12 фоновых палитр — по 4 в трёх рядах, как и на сайте. */
     internal val themes = listOf(
-        Theme(0xff000000.toInt(), 0xff0a0a0a.toInt(), 0xff141414.toInt(), 0xff2a2a2a.toInt(), 0xffffffff.toInt(), 0xffb3b3b3.toInt(), 0xffffffff.toInt()),
+        Theme(0xff110e0d.toInt(), 0xff1a1513.toInt(), 0xff241d1a.toInt(), 0xff392f2a.toInt(), 0xfff6efeb.toInt(), 0xffc2b1a7.toInt(), 0xffffffff.toInt()),
         Theme(0xff0d1a13.toInt(), 0xff14261c.toInt(), 0xff1d3528.toInt(), 0xff2f5340.toInt(), 0xffd8f0e0.toInt(), 0xff93b9a3.toInt(), 0xff7fc99f.toInt()),
         Theme(0xff0b1420.toInt(), 0xff121e2e.toInt(), 0xff1a2b40.toInt(), 0xff2b4562.toInt(), 0xffeaf4ff.toInt(), 0xffa8c1d8.toInt(), 0xffa8d8ff.toInt()),
     )
