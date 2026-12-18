@@ -2497,8 +2497,8 @@ class NativeActivity : Activity() {
         if (page == Page.Call && client.place == null) goBack()
         // Лёгкие события не перестраивают весь UI звонка — только состав
         // и состояние медиа требуют полного обновления плиток.
-        if (type !in setOf("voice_reaction", "nickname_changed",
-                "message_reactions", "message")) {
+        if (type !in setOf("voice_speaking", "voice_activity", "voice_reaction",
+                "nickname_changed", "message_reactions", "message")) {
             refreshCallControls()
         }
     }
@@ -3463,6 +3463,15 @@ class NativeActivity : Activity() {
         setOnCheckedChangeListener { _, value -> redraw(value); onChange?.invoke(value) }
     }
 
+    internal fun CheckBox.onBelkaChecked(action: (Boolean) -> Unit) {
+        setOnCheckedChangeListener { _, value ->
+            setCompoundDrawablesRelativeWithIntrinsicBounds(
+                BelkaStyle.checkDrawable(value, accent, dp(20)), null, null, null,
+            )
+            action(value)
+        }
+    }
+
     internal fun TextView.limitLine() {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -3527,7 +3536,7 @@ class NativeActivity : Activity() {
             tooltipText = label
             setPadding(0, 0, 0, 0)
             width = dp(48)
-            foreground = icon.drawable(if (primary) onColor(accent) else BelkaStyle.ink, dp(21))
+            foreground = icon.drawable(onColor(fill), dp(21))
             foregroundGravity = Gravity.CENTER
             // Иконки в шапке не должны слипаться: между «+» и «позвонить»
             // остаётся видимый зазор даже на узком экране.

@@ -14,14 +14,14 @@ internal object BelkaStyle {
     // обнуляет его через corner() в NativeActivity.
     const val RADIUS = 12
     // Палитра меняется в настройках: храним индекс темы и подставляем цвета.
-    var background = 0xff110e0d.toInt()
-    var surface = 0xff1a1513.toInt()
-    var raised = 0xff241d1a.toInt()
-    var outline = 0xff392f2a.toInt()
-    var ink = 0xfff6efeb.toInt()
-    var muted = 0xffc2b1a7.toInt()
+    var background = 0xff161413.toInt()
+    var surface = 0xff1e1b19.toInt()
+    var raised = 0xff26221f.toInt()
+    var outline = 0xff3b3531.toInt()
+    var ink = 0xfff5f3f0.toInt()
+    var muted = 0xffc9c3bb.toInt()
     // Акцент не выбирается отдельно: он запечён в каждую тему и сочетается с фоном.
-    var accent = 0xffd9a679.toInt()
+    var accent = 0xffe8ded2.toInt()
 
     internal data class Theme(
         val background: Int, val surface: Int, val raised: Int,
@@ -30,18 +30,18 @@ internal object BelkaStyle {
 
     /** 12 фоновых палитр — по 4 в трёх рядах, как и на сайте. */
     internal val themes = listOf(
-        Theme(0x161413.toInt(), 0x1e1b19.toInt(), 0x26221f.toInt(), 0x3b3531.toInt(), 0xf5f3f0.toInt(), 0xc9c3bb.toInt(), 0xe8ded2.toInt()),
-        Theme(0x141517.toInt(), 0x1c1d1f.toInt(), 0x242629.toInt(), 0x383b3f.toInt(), 0xf2f3f4.toInt(), 0xc3c6c9.toInt(), 0xe6e8ea.toInt()),
-        Theme(0x13161b.toInt(), 0x1b1f26.toInt(), 0x242a33.toInt(), 0x37434f.toInt(), 0xeef2f5.toInt(), 0xbcc8d1.toInt(), 0xdfe8ef.toInt()),
-        Theme(0x141715.toInt(), 0x1c201d.toInt(), 0x252a26.toInt(), 0x38423b.toInt(), 0xeef2ee.toInt(), 0xc0c9c1.toInt(), 0xe2eae1.toInt()),
-        Theme(0x17151a.toInt(), 0x1f1c23.toInt(), 0x28242e.toInt(), 0x403848.toInt(), 0xf3eef5.toInt(), 0xc8bfd0.toInt(), 0xe8e0ee.toInt()),
-        Theme(0x101010.toInt(), 0x181818.toInt(), 0x202020.toInt(), 0x343434.toInt(), 0xf5f5f5.toInt(), 0xc5c5c5.toInt(), 0xededed.toInt()),
-        Theme(0x15141a.toInt(), 0x1d1c23.toInt(), 0x26242e.toInt(), 0x3b3748.toInt(), 0xf1eef7.toInt(), 0xc3bdcf.toInt(), 0xe5e0ee.toInt()),
-        Theme(0x131718.toInt(), 0x1b2021.toInt(), 0x242a2b.toInt(), 0x374244.toInt(), 0xedf2f2.toInt(), 0xbdc8c9.toInt(), 0xdfe9e9.toInt()),
-        Theme(0x171511.toInt(), 0x1f1c17.toInt(), 0x28241e.toInt(), 0x423a30.toInt(), 0xf5f0e8.toInt(), 0xcfc5b6.toInt(), 0xece2d2.toInt()),
-        Theme(0x171416.toInt(), 0x1f1b1e.toInt(), 0x282329.toInt(), 0x423640.toInt(), 0xf5eef1.toInt(), 0xcfc0c7.toInt(), 0xecdfe4.toInt()),
-        Theme(0x131619.toInt(), 0x1b1f23.toInt(), 0x242a2f.toInt(), 0x37424a.toInt(), 0xeef2f5.toInt(), 0xbdc7cf.toInt(), 0xdfe8ee.toInt()),
-        Theme(0x151417.toInt(), 0x1d1c20.toInt(), 0x26242a.toInt(), 0x3b3740.toInt(), 0xf2eff4.toInt(), 0xc6c1cb.toInt(), 0xe6e1ea.toInt()),
+        Theme(0xff161413.toInt(), 0xff1e1b19.toInt(), 0xff26221f.toInt(), 0xff3b3531.toInt(), 0xfff5f3f0.toInt(), 0xffc9c3bb.toInt(), 0xffe8ded2.toInt()),
+        Theme(0xff141517.toInt(), 0xff1c1d1f.toInt(), 0xff242629.toInt(), 0xff383b3f.toInt(), 0xfff2f3f4.toInt(), 0xffc3c6c9.toInt(), 0xffe6e8ea.toInt()),
+        Theme(0xff13161b.toInt(), 0xff1b1f26.toInt(), 0xff242a33.toInt(), 0xff37434f.toInt(), 0xffeef2f5.toInt(), 0xffbcc8d1.toInt(), 0xffdfe8ef.toInt()),
+        Theme(0xff141715.toInt(), 0xff1c201d.toInt(), 0xff252a26.toInt(), 0xff38423b.toInt(), 0xffeef2ee.toInt(), 0xffc0c9c1.toInt(), 0xffe2eae1.toInt()),
+        Theme(0xff17151a.toInt(), 0xff1f1c23.toInt(), 0xff28242e.toInt(), 0xff403848.toInt(), 0xfff3eef5.toInt(), 0xffc8bfd0.toInt(), 0xffe8e0ee.toInt()),
+        Theme(0xff101010.toInt(), 0xff181818.toInt(), 0xff202020.toInt(), 0xff343434.toInt(), 0xfff5f5f5.toInt(), 0xffc5c5c5.toInt(), 0xffededed.toInt()),
+        Theme(0xff15141a.toInt(), 0xff1d1c23.toInt(), 0xff26242e.toInt(), 0xff3b3748.toInt(), 0xfff1eef7.toInt(), 0xffc3bdcf.toInt(), 0xffe5e0ee.toInt()),
+        Theme(0xff131718.toInt(), 0xff1b2021.toInt(), 0xff242a2b.toInt(), 0xff374244.toInt(), 0xffedf2f2.toInt(), 0xffbdc8c9.toInt(), 0xffdfe9e9.toInt()),
+        Theme(0xff171511.toInt(), 0xff1f1c17.toInt(), 0xff28241e.toInt(), 0xff423a30.toInt(), 0xfff5f0e8.toInt(), 0xffcfc5b6.toInt(), 0xffece2d2.toInt()),
+        Theme(0xff171416.toInt(), 0xff1f1b1e.toInt(), 0xff282329.toInt(), 0xff423640.toInt(), 0xfff5eef1.toInt(), 0xffcfc0c7.toInt(), 0xffecdfe4.toInt()),
+        Theme(0xff131619.toInt(), 0xff1b1f23.toInt(), 0xff242a2f.toInt(), 0xff37424a.toInt(), 0xffeef2f5.toInt(), 0xffbdc7cf.toInt(), 0xffdfe8ee.toInt()),
+        Theme(0xff151417.toInt(), 0xff1d1c20.toInt(), 0xff26242a.toInt(), 0xff3b3740.toInt(), 0xfff2eff4.toInt(), 0xffc6c1cb.toInt(), 0xffe6e1ea.toInt()),
     )
 
     internal fun themeAt(index: Int): Theme = themes.getOrNull(index) ?: themes[0]
@@ -156,6 +156,7 @@ internal object BelkaIcons {
             BelkaIcon.GRID -> GRID
             BelkaIcon.EXTERNAL -> EXTERNAL
             else -> ADD
+        }
     )
 }
 

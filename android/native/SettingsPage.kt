@@ -248,7 +248,7 @@ import org.json.JSONObject
                 }
                 weeklyBox.isChecked = loaded.optBoolean("weekly_clean", true)
                 autoBox.isChecked = loaded.optBoolean("auto_update", true)
-                autoBox.setOnCheckedChangeListener { _, checked ->
+                autoBox.onBelkaChecked { checked ->
                     val body = limitsState ?: JSONObject()
                     body.put("auto_update", checked)
                     limitsState = body
@@ -257,7 +257,7 @@ import org.json.JSONObject
                     }
                 }
                 webrtcBox.isChecked = loaded.optString("media_transport") == "webrtc"
-                webrtcBox.setOnCheckedChangeListener { _, checked ->
+                webrtcBox.onBelkaChecked { checked ->
                     val body = limitsState ?: JSONObject()
                     body.put("media_transport", if (checked) "webrtc" else "websocket")
                     limitsState = body
@@ -287,7 +287,7 @@ import org.json.JSONObject
                         }, 10_000)
                     }
                 }
-                weeklyBox.setOnCheckedChangeListener { _, checked ->
+                weeklyBox.onBelkaChecked { checked ->
                     val body = limitsState ?: JSONObject()
                     body.put("weekly_clean", checked)
                     limitsState = body

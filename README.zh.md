@@ -29,7 +29,8 @@ Belka 是一款与 Discord 相当的即时通讯与语音聊天软件，但完�
 
 ## 功能
 - **徽章**：艺术家、赞助者和测试者；管理员在资料中授予/移除。
-- **外观**：方形或圆角按钮、12 套主题三行排列（含 steam 绿）：每套背景与柔和强调色自带搭配，无需单独选颜色。
+- **外观**：三行共 12 套柔和单色主题（暖棕、石墨、深蓝、森林、梅紫、黑、深紫、青绿、沙色、灰粉、钢灰、炭黑）；背景与柔和强调色随主题一起确定，没有单独的颜色选择器。方形几何覆盖按钮、卡片、徽章和对话框，采用系统 Helvetica 类字体，按钮不再使用合成粗体。
+- **新徽标与复选框（2.50）**：柔和的 apple 风格松鼠，圆脸、带高光的大眼睛和小嘴——网站、通知与 Android 图标共用一份 SVG；设置与管理页使用 Belka 风格复选框。
 
 - **消息与回应**：同一用户连续消息合并成组，不重复昵称；表情头像在消息旁的独立小气泡里，时间位于气泡内。最多 10 种回应（含 👎），回复引用可跳转原消息。
 - **通话**：语音、摄像头和屏幕共享；蓝牙耳机在连接和接听时自动切换、Periscope 式彩色爱心、每个 IP 最多两个账号。可在通话界面直接添加好友，单人通话立即转为群组通话，对方收到可接听/拒绝的来电。
@@ -67,7 +68,7 @@ Belka 是一款与 Discord 相当的即时通讯与语音聊天软件，但完�
     <td width="25%"><img src="docs/screenshots/android-call.png" alt="Belka Android 通话"><br><sub>拨出通话：运行在前台服务中，后台不掉线</sub></td>
   </tr>
   <tr>
-    <td width="50%" colspan="2" align="center"><img src="docs/screenshots/android-settings.png" alt="Belka Android settings" width="38%"><br><sub>设置：强调色与界面语言</sub></td>
+    <td width="50%" colspan="2" align="center"><img src="docs/screenshots/android-settings.png" alt="Belka Android settings" width="38%"><br><sub>设置：12 套单色主题、方形几何与界面语言</sub></td>
   </tr>
 </table>
 

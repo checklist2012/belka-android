@@ -30,7 +30,8 @@ client is a native app without WebView that handles both the regular internet
 
 ## Features
 - **Badges**: artist, sponsor and tester; admins grant/revoke them in profiles.
-- **Appearance**: square or rounded buttons, 12 themes in three rows (incl. steam-green): background and a soft accent are matched in each theme, no separate color picker.
+- **Appearance**: 12 muted monochrome themes in three rows (brown, graphite, blue, forest, plum, black, violet, teal, sand, dusty rose, steel, charcoal); background and a soft accent are baked into each theme, no separate color picker. Square geometry covers buttons, cards, badges and dialogs, with a system Helvetica-like font and no synthetic bold in controls.
+- **New logo and checkboxes (2.50)**: a soft apple-style squirrel with a round face, big eyes with highlights and a small mouth — one SVG on the web, in notifications and in the Android icon; settings and admin toggles use Belka-styled checkboxes.
 
 - **Messages and reactions**: consecutive messages from one author stack without repeating the nickname; emoji avatar is a micro-bubble beside the message, time sits inside the bubble. Up to 10 reactions including 👎; reply quotes jump to the original.
 - **Calls**: voice, camera and screen sharing; Bluetooth switches on hot-plug and accept, Periscope-style multicolor reactions, max two accounts per IP. add a friend from the call screen — a 1:1 call becomes a group call and the invitee gets an accept/decline incoming call.
@@ -71,7 +72,7 @@ client is a native app without WebView that handles both the regular internet
     <td width="25%"><img src="docs/screenshots/android-call.png" alt="Belka Android call"><br><sub>Outgoing call: lives in a foreground service, doesn't die in the background</sub></td>
   </tr>
   <tr>
-    <td width="50%" colspan="2" align="center"><img src="docs/screenshots/android-settings.png" alt="Belka Android settings" width="38%"><br><sub>Settings: accent color and interface language</sub></td>
+    <td width="50%" colspan="2" align="center"><img src="docs/screenshots/android-settings.png" alt="Belka Android settings" width="38%"><br><sub>Settings: 12 monochrome themes, square geometry and interface language</sub></td>
   </tr>
 </table>
 
