@@ -282,6 +282,11 @@ import org.json.JSONObject
                         }, 10_000)
                     }
                 }
+                fullWidth(limitsCard, button("Установить обновления с GitHub") {
+                    request({ it.post("/admin/install-update", JSONObject()); Unit }) {
+                        toast("Обновления установлены")
+                    }
+                })
                 weeklyBox.onBelkaChecked { checked ->
                     val body = limitsState ?: JSONObject()
                     body.put("weekly_clean", checked)
