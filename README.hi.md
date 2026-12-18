@@ -61,22 +61,6 @@ Belka Discord के स्तर का मैसेंजर और वॉइ�
 - **Ygg नेटवर्क में किफ़ायती**: VAD ख़ामोशी गेट और अपरिवर्तित स्क्रीन/कैमरा फ़्रेम छोड़ना —
   कॉल मेश चैनल पर खाली हवा नहीं धकेलती।
 
-## स्क्रीनशॉट
-
-<table>
-  <tr>
-    <td width="25%"><img src="docs/screenshots/android-instance-pick.png" alt="Belka सर्वर चयन"><br><sub>जुड़ने के बाद इंस्टेंस चयन: एक ही सूची में Clearnet और Yggdrasil</sub></td>
-    <td width="25%"><img src="docs/screenshots/android-login.png" alt="Belka Android लॉगिन"><br><sub>लॉगिन: खाते प्रति-सर्वर हैं</sub></td>
-    <td width="25%"><img src="docs/screenshots/android-chat.png" alt="Belka Android चैट"><br><sub>एन्क्रिप्टेड चैट: अटैच, वॉइस संदेश, कॉल</sub></td>
-    <td width="25%"><img src="docs/screenshots/android-call.png" alt="Belka Android कॉल"><br><sub>आउटगोइंग कॉल: फ़ोरग्राउंड सेवा में रहती है, पृष्ठभूमि में नहीं मरती</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" colspan="2" align="center"><img src="docs/screenshots/android-settings.png" alt="Belka Android settings" width="38%"><br><sub>सेटिंग्स: 12 मोनोक्रोम थीम, वर्गाकार ज्यामिति और इंटरफ़ेस भाषा</sub></td>
-  </tr>
-</table>
-
-एमुलेटर पर असली ऐप के स्क्रीनशॉट: नेटवर्क और इंस्टेंस चयन, लॉगिन, पत्राचार और कॉल।
-
 ## यह कैसे काम करता है
 
 ```

@@ -63,23 +63,6 @@ Belka — это мессенджер и голосовой чат уровня 
 - **Бережёт трафик в Ygg-сети**: VAD-гейт тишины и скип неизменных кадров
   демки/камеры — звонок не гонит пустой эфир по mesh-каналу.
 
-## Скриншоты
-
-<table>
-  <tr>
-    <td width="25%"><img src="docs/screenshots/android-instance-pick.png" alt="Выбор сервера Belka"><br><sub>Выбор инстанса после подключения к сети: Clearnet и Yggdrasil в одном списке</sub></td>
-    <td width="25%"><img src="docs/screenshots/android-login.png" alt="Вход в Belka Android"><br><sub>Вход: аккаунты у каждого сервера свои</sub></td>
-    <td width="25%"><img src="docs/screenshots/android-chat.png" alt="Чат Belka Android"><br><sub>Зашифрованная переписка: скрепка, голосовые, звонок</sub></td>
-    <td width="25%"><img src="docs/screenshots/android-call.png" alt="Звонок Belka Android"><br><sub>Исходящий звонок: звонок живёт в foreground-службе и не гаснет в фоне</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" colspan="2" align="center"><img src="docs/screenshots/android-settings.png" alt="Belka Android settings" width="38%"><br><sub>Настройки: 12 монохромных тем, квадратная геометрия и язык интерфейса</sub></td>
-  </tr>
-</table>
-
-Скриншоты настоящего приложения на эмуляторе: выбор сети и инстанса, вход,
-переписка и звонок.
-
 ## Как это работает
 
 ```

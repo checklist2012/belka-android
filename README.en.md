@@ -62,23 +62,6 @@ client is a native app without WebView that handles both the regular internet
 - **Thrifty in the Ygg network**: a VAD silence gate and skipping unchanged
   screen/camera frames — a call doesn't push empty air over the mesh channel.
 
-## Screenshots
-
-<table>
-  <tr>
-    <td width="25%"><img src="docs/screenshots/android-instance-pick.png" alt="Belka server selection"><br><sub>Instance selection after connecting: Clearnet and Yggdrasil in one list</sub></td>
-    <td width="25%"><img src="docs/screenshots/android-login.png" alt="Belka Android login"><br><sub>Login: accounts are per-server</sub></td>
-    <td width="25%"><img src="docs/screenshots/android-chat.png" alt="Belka Android chat"><br><sub>Encrypted chat: attach, voice messages, call</sub></td>
-    <td width="25%"><img src="docs/screenshots/android-call.png" alt="Belka Android call"><br><sub>Outgoing call: lives in a foreground service, doesn't die in the background</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" colspan="2" align="center"><img src="docs/screenshots/android-settings.png" alt="Belka Android settings" width="38%"><br><sub>Settings: 12 monochrome themes, square geometry and interface language</sub></td>
-  </tr>
-</table>
-
-Screenshots of the real app on an emulator: network and instance selection,
-login, correspondence and a call.
-
 ## How it works
 
 ```

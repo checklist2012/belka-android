@@ -58,22 +58,6 @@ Belka 是一款与 Discord 相当的即时通讯与语音聊天软件，但完�
 - **在 Ygg 网络中省流量**：VAD 静音门和跳过不变的画面/摄像头帧——通话不会
   把空转的信号往 mesh 信道里推。
 
-## 截图
-
-<table>
-  <tr>
-    <td width="25%"><img src="docs/screenshots/android-instance-pick.png" alt="Belka 服务器选择"><br><sub>连接后的实例选择：Clearnet 与 Yggdrasil 同在一列</sub></td>
-    <td width="25%"><img src="docs/screenshots/android-login.png" alt="Belka Android 登录"><br><sub>登录：每个服务器的账号彼此独立</sub></td>
-    <td width="25%"><img src="docs/screenshots/android-chat.png" alt="Belka Android 聊天"><br><sub>加密聊天：回形针、语音消息、通话</sub></td>
-    <td width="25%"><img src="docs/screenshots/android-call.png" alt="Belka Android 通话"><br><sub>拨出通话：运行在前台服务中，后台不掉线</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" colspan="2" align="center"><img src="docs/screenshots/android-settings.png" alt="Belka Android settings" width="38%"><br><sub>设置：12 套单色主题、方形几何与界面语言</sub></td>
-  </tr>
-</table>
-
-截图为模拟器上的真实应用：选择网络与实例、登录、聊天与通话。
-
 ## 工作原理
 
 ```
