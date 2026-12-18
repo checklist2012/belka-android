@@ -1,11 +1,18 @@
 package space.djparkour.belka
 
 import android.app.AlertDialog
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.PowerManager
+import android.provider.Settings as SystemSettings
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.text.InputType
 import android.content.Intent
 import android.net.Uri
@@ -15,6 +22,7 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import org.json.JSONObject
 
 // Страница настроек вынесена из NativeActivity без изменения поведения:
@@ -26,12 +34,16 @@ import org.json.JSONObject
         return if (saved.isEmpty()) L10n.t(R.string.belka_str_lang_system) else L10n.displayName(saved)
     }
 
-    // Смена языка пересоздаёт активити: attachBaseContext заново оборачивает
-    // контекст в свежую локаль, а onRetainNonConfigurationInstance сохраняет
-    // соединение, профиль, звонки и текущую страницу — транспорт не рвётся.
-    // Старый способ с updateConfiguration() копил глобальное состояние и
-    // после нескольких переключений показывал английский при русском выборе.
-    fun NativeActivity.applyLanguageInPlace() = recreate()
+    // Язык меняется на лету: resources текущей активити перекрашиваются
+    // под выбранную локаль и страница перерисовывается. Без recreate():
+    // тот пересоздавал активити целиком и заново поднимал транспорт.
+    fun NativeActivity.applyLanguageInPlace() {
+        val wrapped = L10n.wrap(this)
+        L10n.app = wrapped
+        @Suppress("DEPRECATION")
+        resources.updateConfiguration(wrapped.resources.configuration, wrapped.resources.displayMetrics)
+        show(page)
+    }
 
     fun NativeActivity.pickLanguage() {
         val codes = listOf("", "en", "ru", "zh", "hi")
@@ -40,7 +52,7 @@ import org.json.JSONObject
         }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle(L10n.t(R.string.belka_str_lang_name))
-            .setSingleChoiceItems(labels, codes.indexOf(L10n.savedLang(this)).coerceAtLeast(0)) { dialog, which ->
+            .setSingleChoiceItems(labels, codes.indexOf(L10n.savedLang(this))) { dialog, which ->
                 L10n.saveLang(this, codes[which])
                 dialog.dismiss()
                 applyLanguageInPlace()
@@ -57,113 +69,47 @@ import org.json.JSONObject
         content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val account = settingsCard(groups, L10n.t(R.string.belka_str_260))
         val profile = horizontal()
-        profile.addView(avatar(myDisplayName.ifBlank { identity?.username.orEmpty() }, prefs.getString("avatarEmoji", "").orEmpty(), BelkaIcon.FRIENDS, 40))
-        profile.addView(text(myDisplayName.ifBlank { identity?.username.orEmpty() }, 17, bold = true).apply {
+        profile.addView(avatar(identity?.username.orEmpty(), "", BelkaIcon.FRIENDS, 40))
+        profile.addView(text(identity?.username.orEmpty(), 17, bold = true).apply {
             setPadding(dp(10), 0, 0, 0)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         account.addView(profile)
         fullWidth(account, button(L10n.t(R.string.belka_str_261), icon = BelkaIcon.FRIENDS) {
             identity?.let { openProfile(it.id) }
         })
-        fullWidth(account, button(L10n.t(R.string.belka_str_nickname_change)) {
-            prompt(L10n.t(R.string.belka_str_nickname_new)) { nick ->
-                request({ it.post("/me/nickname", obj("nickname" to nick)) }) {
-                    myDisplayName = nick
-                    prefs.edit().putString("myDisplayName", nick).apply()
-                    toast(L10n.t(R.string.belka_str_nickname_done))
-                    settingsPage()
-                }
-            }
-        })
         fullWidth(account, button(if (totpEnabled) L10n.t(R.string.belka_str_262) else L10n.t(R.string.belka_str_263),
             icon = BelkaIcon.LOCK, action = ::configureTotp))
-        val presenceCard = settingsCard(groups, L10n.t(R.string.belka_str_presence_title))
-        val presenceOptions = listOf(
-            "online" to L10n.t(R.string.belka_str_presence_online),
-            "dnd" to L10n.t(R.string.belka_str_presence_dnd),
-            "invisible" to L10n.t(R.string.belka_str_presence_invisible),
-        )
-        var presenceButton: Button? = null
-        val statusButton = button(L10n.t(R.string.belka_str_presence_online), icon = BelkaIcon.FRIENDS) {
-            AlertDialog.Builder(this)
-                .setTitle(L10n.t(R.string.belka_str_presence_title))
-                .setItems(presenceOptions.map { it.second }.toTypedArray()) { _, index ->
-                    val (status, label) = presenceOptions[index]
-                    request({ it.post("/me/presence", obj("status" to status)) }) {
-                        presenceButton?.text = label
-                        prefs.edit().putString("presenceStatus", status).apply()
-                    }
-                }.show()
-        }
-        presenceButton = statusButton
-        presenceCard.addView(statusButton, LinearLayout.LayoutParams(-1, -2))
-        statusButton.text = presenceOptions.firstOrNull {
-            it.first == prefs.getString("presenceStatus", "online")
-        }?.second ?: presenceOptions.first().second
-        request({ it.get("/me") as JSONObject }) { me ->
-            val status = me.optString("presence_status", "online")
-            statusButton.text = presenceOptions.firstOrNull { it.first == status }?.second ?: presenceOptions.first().second
-            prefs.edit().putString("presenceStatus", status).apply()
-            val emoji = me.optString("avatar_emoji")
-            if (emoji.isNotBlank() && emoji != prefs.getString("avatarEmoji", "")) {
-                prefs.edit().putString("avatarEmoji", emoji).apply()
-                profile.removeViewAt(0)
-                profile.addView(avatar(me.optString("username"), emoji, BelkaIcon.FRIENDS, 40), 0)
-            }
-        }
 
         val appearance = settingsCard(groups, L10n.t(R.string.belka_str_264))
         appearance.addView(text(L10n.t(R.string.belka_str_265), 15))
-        // Фон интерфейса: тёмные палитры разных оттенков.
-        appearance.addView(text(L10n.t(R.string.belka_str_bg_theme), 15).apply { setPadding(0, dp(2), 0, dp(2)) })
-        val themes = listOf(
-            L10n.t(R.string.belka_theme_oled), L10n.t(R.string.belka_theme_steam2004),
-            L10n.t(R.string.belka_theme_ice),
-        )
-        val currentTheme = prefs.getInt("theme", 0)
-        themes.chunked(4).forEachIndexed { row, rowThemes ->
-            val themeRow = horizontal()
-            rowThemes.forEachIndexed { column, label ->
-                val index = row * 4 + column
-                val palette = BelkaStyle.themeAt(index)
-                val selected = currentTheme == index
+        val swatches = listOf(L10n.t(R.string.belka_str_266) to Color.WHITE, L10n.t(R.string.belka_str_267) to 0xffc7d2fe.toInt(),
+            L10n.t(R.string.belka_str_268) to 0xff7dd3fc.toInt(), L10n.t(R.string.belka_str_269) to 0xff86efac.toInt(),
+            L10n.t(R.string.belka_str_270) to 0xfffcd34d.toInt(), L10n.t(R.string.belka_str_271) to 0xffffb4a2.toInt(),
+            L10n.t(R.string.belka_str_272) to 0xfff9a8d4.toInt(), L10n.t(R.string.belka_str_273) to 0xffc4b5fd.toInt())
+        for (pair in swatches.chunked(4)) {
+            val colors = horizontal()
+            for ((label, color) in pair) {
                 val holder = FrameLayout(this).apply {
-                    contentDescription = label
-                    isSelected = selected
+                    contentDescription = L10n.t(R.string.belka_fmt_058, label)
+                    isSelected = accent == color
                     isFocusable = true
                     setOnClickListener {
                         val y = scroll.scrollY
-                        prefs.edit().putInt("theme", index).apply()
-                        BelkaStyle.applyTheme(index)
-                        window.statusBarColor = BelkaStyle.background
-                        window.navigationBarColor = BelkaStyle.background
+                        accent = color
+                        prefs.edit().putInt("accent", accent).apply()
                         settingsPage()
                         settingsScroll?.let { updated -> updated.post { updated.scrollTo(0, y) } }
                     }
-                    // Яркое кольцо вокруг выбранной темы, а не тусклый серый фон.
-                    foreground = shape(android.graphics.Color.TRANSPARENT, 12,
-                        if (selected) BelkaStyle.brighter(accent, .16f) else android.graphics.Color.TRANSPARENT)
                 }
-                val sample = text(if (selected) "✓" else "", 15, bold = true).apply {
+                val swatch = text(if (accent == color) "✓" else "", 17, onColor(color), bold = true).apply {
                     gravity = Gravity.CENTER
-                    setTextColor(if (selected) BelkaStyle.ink else BelkaStyle.muted)
-                    background = shape(
-                        if (selected) BelkaStyle.brighter(palette.surface, .22f) else palette.surface,
-                        10, if (selected) BelkaStyle.ink else BelkaStyle.outline,
-                    )
+                    background = shape(color, 12, if (accent == color) BelkaStyle.ink else BelkaStyle.outline)
                 }
-                holder.addView(sample, FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER))
-                themeRow.addView(holder, LinearLayout.LayoutParams(0, dp(52), 1f))
+                holder.addView(swatch, FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER))
+                colors.addView(holder, LinearLayout.LayoutParams(0, dp(52), 1f))
             }
-            appearance.addView(themeRow)
+            appearance.addView(colors)
         }
-
-        fullWidth(appearance, soundToggleRow(L10n.t(R.string.belka_str_geometry), prefs.getBoolean("squareGeometry", false)) { checked ->
-            prefs.edit().putBoolean("squareGeometry", checked).apply()
-            settingsPage()
-            settingsScroll?.let { updated -> updated.post { updated.scrollTo(0, scroll.scrollY) } }
-        })
-
         fullWidth(appearance, button(L10n.t(R.string.belka_str_lang_current, langDisplayName()), icon = BelkaIcon.SETTINGS) {
             pickLanguage()
         })
@@ -205,17 +151,17 @@ import org.json.JSONObject
             limitRow(R.string.belka_adm_voicemsg, "voice_message_limit")
             limitRow(R.string.belka_adm_group, "group_limit")
             val weeklyRow = horizontal()
-            val weeklyBox = belkaCheckBox("")
+            val weeklyBox = CheckBox(this)
             weeklyRow.addView(weeklyBox)
             weeklyRow.addView(text(L10n.t(R.string.belka_adm_weekly), 14), LinearLayout.LayoutParams(0, -2, 1f))
             limitsCard.addView(weeklyRow)
             val autoRow = horizontal()
-            val autoBox = belkaCheckBox("")
+            val autoBox = CheckBox(this)
             autoRow.addView(autoBox)
             autoRow.addView(text(L10n.t(R.string.belka_adm_autoup), 14), LinearLayout.LayoutParams(0, -2, 1f))
             limitsCard.addView(autoRow)
             val webrtcRow = horizontal()
-            val webrtcBox = belkaCheckBox("")
+            val webrtcBox = CheckBox(this)
             webrtcRow.addView(webrtcBox)
             webrtcRow.addView(text(L10n.t(R.string.belka_adm_webrtc), 14), LinearLayout.LayoutParams(0, -2, 1f))
             limitsCard.addView(webrtcRow)
@@ -243,7 +189,7 @@ import org.json.JSONObject
                 }
                 weeklyBox.isChecked = loaded.optBoolean("weekly_clean", true)
                 autoBox.isChecked = loaded.optBoolean("auto_update", true)
-                autoBox.onBelkaChecked { checked ->
+                autoBox.setOnCheckedChangeListener { _, checked ->
                     val body = limitsState ?: JSONObject()
                     body.put("auto_update", checked)
                     limitsState = body
@@ -252,7 +198,7 @@ import org.json.JSONObject
                     }
                 }
                 webrtcBox.isChecked = loaded.optString("media_transport") == "webrtc"
-                webrtcBox.onBelkaChecked { checked ->
+                webrtcBox.setOnCheckedChangeListener { _, checked ->
                     val body = limitsState ?: JSONObject()
                     body.put("media_transport", if (checked) "webrtc" else "websocket")
                     limitsState = body
@@ -282,7 +228,7 @@ import org.json.JSONObject
                         }, 10_000)
                     }
                 }
-                weeklyBox.onBelkaChecked { checked ->
+                weeklyBox.setOnCheckedChangeListener { _, checked ->
                     val body = limitsState ?: JSONObject()
                     body.put("weekly_clean", checked)
                     limitsState = body
@@ -344,9 +290,6 @@ import org.json.JSONObject
             prefs.edit().putBoolean("notifSound", checked).apply()
             if (!checked) notifPlayer?.stop()
         })
-        soundsCard.addView(soundToggleRow(L10n.t(R.string.belka_str_voice_autoplay), prefs.getBoolean("voiceAutoPlay", true)) { checked ->
-            prefs.edit().putBoolean("voiceAutoPlay", checked).apply()
-        })
 
         val updates = settingsCard(groups, L10n.t(R.string.belka_str_287))
         val updateStatus = text(updateStatusText(), 14, BelkaStyle.muted)
@@ -377,36 +320,6 @@ import org.json.JSONObject
             L10n.t(R.string.belka_str_logout_hint),
             12, BelkaStyle.muted,
         ))
-        // Полное удаление собственного аккаунта — сервер стирает сообщения,
-        // голоса, реакции, друзей, серверы владельца и все живые сессии.
-        fullWidth(groups, button(L10n.t(R.string.belka_str_delete_account)) {
-            prompt(L10n.t(R.string.belka_str_delete_account_password)) { password ->
-                confirmDialog(L10n.t(R.string.belka_str_delete_account), L10n.t(R.string.belka_str_delete_account_q)) {
-                    fun sendDelete(totp: String? = null) {
-                        request({ api ->
-                            val body = obj("password" to password)
-                            totp?.let { body.put("totp_code", it) }
-                            api.delete("/me", body)
-                        }, onError = { error ->
-                            val message = error.message.orEmpty()
-                            if (message.contains("TOTP", ignoreCase = true)) {
-                                prompt(L10n.t(R.string.belka_str_delete_account_totp)) { code -> sendDelete(code) }
-                            } else toast(message)
-                        }) {
-                            toast(L10n.t(R.string.belka_str_delete_account_done))
-                            calls?.hangup()
-                            val api = connection
-                            if (api != null) {
-                                SavedSession(this, api.network, api.baseUrl).clear()
-                                try { api.post("/logout") } finally { api.clearCookies() }
-                            }
-                            connectTransport(network)
-                        }
-                    }
-                    sendDelete()
-                }
-            }
-        }.apply { setTextColor(BelkaStyle.danger) })
         val menu = navigation(L10n.t(R.string.belka_str_259))
         content.addView(menu)
         settingsScroll = scroll
@@ -415,8 +328,10 @@ import org.json.JSONObject
 
     fun NativeActivity.soundToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit): View {
         val row = horizontal().apply { setPadding(0, dp(4), 0, dp(4)) }
-        val toggle = belkaCheckBox("", checked) { value -> onChange(value) }.apply {
+        val toggle = CheckBox(this).apply {
+            isChecked = checked
             contentDescription = label
+            setOnCheckedChangeListener { _, value -> onChange(value) }
         }
         row.addView(toggle)
         row.addView(text(label, 14), LinearLayout.LayoutParams(0, -2, 1f))

@@ -32,8 +32,8 @@ internal class Calls(
     // Activity пересоздаётся при возврате из многозадачности: старый Calls
     // переживает вместе с соединением, но колбэки должны указывать на новую
     // Activity, иначе события и кадры уходят в мёртвый объект.
-    @Volatile private var update: (String, JSONObject) -> Unit = update
-    @Volatile private var videoFrame: (Long, Int, ByteArray) -> Unit = videoFrame
+    private var update: (String, JSONObject) -> Unit = update
+    private var videoFrame: (Long, Int, ByteArray) -> Unit = videoFrame
 
     internal fun rebind(
         newUpdate: (String, JSONObject) -> Unit,
@@ -46,19 +46,6 @@ internal class Calls(
     @Volatile private var rtc: RtcAudio? = null
     private val main = Handler(Looper.getMainLooper())
     private val manager = context.getSystemService(AudioManager::class.java)
-    private val routeWatcher = object : android.media.AudioDeviceCallback() {
-        override fun onAudioDevicesAdded(addedDevices: Array<out android.media.AudioDeviceInfo>) {
-            // SCO-канал поднимается не мгновенно: повторяем переключение,
-            // иначе гарнитура остаётся в простое, а звук идёт с телефона.
-            main.post { if (place != null) applyAudioRoute() }
-            main.postDelayed({ if (place != null) applyAudioRoute() }, 500)
-            main.postDelayed({ if (place != null) applyAudioRoute() }, 1200)
-        }
-        override fun onAudioDevicesRemoved(removedDevices: Array<out android.media.AudioDeviceInfo>) {
-            main.post { if (place != null) applyAudioRoute() }
-        }
-    }
-    private var watchingRoutes = false
     private val sendQueue = ThreadPoolExecutor(1, 1, 1, TimeUnit.SECONDS, ArrayBlockingQueue(5),
         ThreadPoolExecutor.DiscardOldestPolicy())
     private val keys = ConcurrentHashMap<Long, ByteArray>()
@@ -226,12 +213,6 @@ internal class Calls(
         main.postDelayed({ if (!closed && socket === ws) connect() }, delay)
     }
 
-    /** Перископ-реакции: лёгкое событие без записи в БД. */
-    fun reaction(emoji: String) {
-        val room = place?.id ?: return
-        command("voice_reaction", room, obj("emoji" to emoji))
-    }
-
     private fun command(type: String, id: Long, extra: JSONObject = obj()): Boolean =
         socket?.send(extra.put("type", type).put("conversation_id", id).toString()) == true
 
@@ -246,11 +227,6 @@ internal class Calls(
         main.postDelayed({
             if (pending === destination && outgoing) decline()
         }, 30_000)
-    }
-
-    fun addFriendToCall(username: String) {
-        val destination = place ?: return
-        command("call_add", destination.id, obj("username" to username))
     }
 
     // Accept, не ушедший в мёртвый сокет: повторим при следующем onOpen.
@@ -296,19 +272,7 @@ internal class Calls(
         if (starting) {
             priorAudioMode = manager.mode
             manager.mode = AudioManager.MODE_IN_COMMUNICATION
-            manager.registerAudioDeviceCallback(routeWatcher, main)
-            watchingRoutes = true
-            if (android.os.Build.VERSION.SDK_INT >= 31 &&
-                context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
-                context is android.app.Activity
-            ) {
-                context.requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 13)
-            }
-            applyAudioRoute()
-            // При принятии входящего звонка BT-устройство может ещё не
-            // переключиться — повторяем после установки режима звонка.
-            main.postDelayed({ if (place != null) applyAudioRoute() }, 350)
-            main.postDelayed({ if (place != null) applyAudioRoute() }, 1000)
+            manager.isSpeakerphoneOn = loudspeaker
             audio = VoiceAudio(::sendAudio, { main.post { update("audio_error", obj()) } }, onSpeaking = { speaking ->
                 val room = place?.id
                 if (room != null) {
@@ -348,41 +312,8 @@ internal class Calls(
 
     fun toggleSpeaker() {
         loudspeaker = !loudspeaker
-        applyAudioRoute()
+        manager.isSpeakerphoneOn = loudspeaker
         update("call_changed", obj())
-    }
-
-    @Suppress("DEPRECATION")
-    private fun applyAudioRoute() {
-        if (android.os.Build.VERSION.SDK_INT >= 31) {
-            runCatching {
-                val devices = manager.availableCommunicationDevices
-                val bluetooth = devices.firstOrNull {
-                    it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-                        it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET
-                }
-                val speaker = devices.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-                val earpiece = devices.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
-                // A connected headset takes priority; otherwise respect speaker/earpiece choice.
-                val selected = bluetooth ?: if (loudspeaker) speaker else earpiece
-                if (selected != null) manager.setCommunicationDevice(selected)
-            }
-        } else {
-            val hasBluetooth = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
-                it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO
-            }
-            if (hasBluetooth) {
-                manager.startBluetoothSco()
-                manager.isBluetoothScoOn = true
-            } else {
-                manager.isBluetoothScoOn = false
-                manager.isSpeakerphoneOn = loudspeaker
-            }
-        }
-    }
-
-    fun refreshAudioRoute() {
-        if (place != null) applyAudioRoute()
     }
 
     fun sendVideoFrame(kind: Int, jpeg: ByteArray) {
@@ -480,19 +411,7 @@ internal class Calls(
         previous?.cancel()
         resumedTicket = null
         acceptRetry = null
-        if (android.os.Build.VERSION.SDK_INT >= 31) manager.clearCommunicationDevice()
-        else {
-            @Suppress("DEPRECATION")
-            run {
-                manager.isBluetoothScoOn = false
-                manager.stopBluetoothSco()
-                manager.isSpeakerphoneOn = false
-            }
-        }
-        if (watchingRoutes) {
-            manager.unregisterAudioDeviceCallback(routeWatcher)
-            watchingRoutes = false
-        }
+        manager.isSpeakerphoneOn = false
         if (audio != null) manager.mode = priorAudioMode
         audio?.close()
         audio = null
@@ -506,11 +425,7 @@ internal class Calls(
             "call_incoming" -> {
                 if (place == null && pending == null) {
                     val group = data.optBoolean("group")
-                    val caller = data.optString("caller_name")
-                    val title = data.optString("title", L10n.t(R.string.belka_str_004))
-                    pending = VoicePlace(
-                        id,
-                        if (group) "$caller · $title" else caller,
+                    pending = VoicePlace(id, if (group) data.optString("title", L10n.t(R.string.belka_str_004)) else data.optString("caller_name"),
                         if (group) "group" else "dm")
                     outgoing = false
                 }
@@ -532,18 +447,10 @@ internal class Calls(
                 // pending уже null (enter()), ему событие безразлично.
                 if (pending?.id == id && !outgoing) pending = null
             }
-            "call_cancelled", "call_declined", "call_ended", "call_left",
+            "call_cancelled", "call_declined", "call_ended", "call_left", "call_error",
             "voice_replaced", "voice_error" -> {
                 if (pending?.id == id) { pending = null; outgoing = false }
                 if (place?.id == id) clearRoom()
-            }
-            "call_error" -> {
-                // Ошибка добавления в звонок — не завершение звонка: раньше
-                // любой call_error закрывал разговор у нажавшего «+».
-                if (data.optString("action") != "call_add") {
-                    if (pending?.id == id) { pending = null; outgoing = false }
-                    if (place?.id == id) clearRoom()
-                }
             }
             "voice_roster" -> if (place?.id == id) {
                 // getString("media_ticket") + !! роняли приложение, если сервер
@@ -665,13 +572,12 @@ internal class Calls(
         })
     }
 
-    private fun retryMedia(ws: WebSocket, room: Long, ticket: String, attempts: Int = 0) {
-        if (attempts >= 10 || !connected) return
+    private fun retryMedia(ws: WebSocket, room: Long, ticket: String) {
         main.postDelayed({
             if (!closed && media === ws && resumedTicket == ticket && place?.id == room) {
-                if (connected) connectMedia(room, ticket) else retryMedia(ws, room, ticket, attempts + 1)
+                if (connected) connectMedia(room, ticket) else retryMedia(ws, room, ticket)
             }
-        }, 1000L + attempts * 200L)
+        }, 1000)
     }
 
     private fun sendAudio(frame: ByteArray) {

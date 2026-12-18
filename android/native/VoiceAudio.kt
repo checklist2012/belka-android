@@ -154,10 +154,7 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
                             send(packet.array())
                         } else if (gateNow - lastLoudMs > 250 && gateNow - lastSentMs >= 240) {
                             lastSentMs = gateNow
-                            // Keepalive должен быть цифровой тишиной: слабый
-                            // шум микрофона давал у получателей ритмичное
-                            // «ц-ц-ц-ц» раз в 240 мс на границе пакетов.
-                            send(ByteArray(packet.array().size))
+                            send(packet.array())
                         }
                     }
                 }

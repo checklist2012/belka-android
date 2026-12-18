@@ -2,7 +2,6 @@ package space.djparkour.belka
 
 import android.content.Context
 import android.content.res.Configuration
-import android.content.res.Resources
 import java.util.Locale
 
 /**
@@ -14,13 +13,6 @@ import java.util.Locale
 object L10n {
     @Volatile
     var app: Context? = null
-
-    // Реальная системная локаль запоминается один раз, до любых переопределений.
-    // Без неё вариант «системный язык» не может вернуть UI обратно: раньше
-    // Locale.setDefault() оставался от предыдущего языка навсегда.
-    private val systemLocale: Locale by lazy {
-        Resources.getSystem().configuration.getLocales().get(0) ?: Locale.getDefault()
-    }
 
     fun t(id: Int, vararg args: Any?): String {
         val ctx = app ?: return ""
@@ -47,18 +39,13 @@ object L10n {
         else -> "System"
     }
 
-    /**
-     * Всегда строим свежий ConfigurationContext из неизменённых ресурсов.
-     * Пустой код означает «системный язык» и теперь тоже даёт корректную
-     * локаль (а не оставляет предыдущую через глобальный Locale.getDefault).
-     */
     fun wrap(context: Context): Context {
         val code = savedLang(context)
-        val locale = if (code.isEmpty()) systemLocale
-            else runCatching { Locale.forLanguageTag(code) }.getOrDefault(systemLocale)
+        if (code.isEmpty()) return context
+        val locale = Locale.forLanguageTag(code)
+        Locale.setDefault(locale)
         val conf = Configuration(context.resources.configuration)
         conf.setLocale(locale)
-        conf.setLayoutDirection(locale)
         return context.createConfigurationContext(conf)
     }
 }

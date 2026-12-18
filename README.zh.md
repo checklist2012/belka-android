@@ -28,14 +28,6 @@ Belka 是一款与 Discord 相当的即时通讯与语音聊天软件，但完�
 原生应用，开箱即用地支持普通互联网（Clearnet）和封闭的 Yggdrasil 网络。
 
 ## 功能
-- **徽章**：艺术家、赞助者和测试者；管理员在资料中授予/移除。
-- **外观**：三套主题——OLED（纯黑配白色强调）、Steam 2004（绿色）和冰蓝；背景与强调色随主题确定，无单独选色。方形几何覆盖包括用户面板在内的全部界面，Belka 风格复选框与 Discord 类字体。
-- **徽标与复选框**：网站、通知与 Android 图标共用同一份 SVG 记号（眼睛、鼻子、嘴）；设置与管理页使用 Belka 风格复选框。
-
-- **消息与回应**：同一用户连续消息合并成组，不重复昵称；表情头像在消息旁的独立小气泡里，时间位于气泡内。最多 10 种回应（含 👎），回复引用可跳转原消息。
-- **通话**：语音、摄像头和屏幕共享；蓝牙耳机在连接和接听时自动切换、简单的表情回应、每个 IP 最多两个账号。可在通话界面直接添加好友，单人通话立即转为群组通话，对方收到可接听/拒绝的来电。
-- **账号**：显示昵称与登录名分离，每小时可改一次，不影响 E2E 密钥和好友；支持完整自助删除账号。「检查更新」会自动选择与服务端兼容的 APK。
-
 - **四语言界面**——俄语、英语、中文、印地语；语言随系统区域自动选择，也可在设置中手动切换。
 - **管理员限额与清理**——Belka 管理员可设置实例限额（消息长度、聊天消息数上限、频道、语音、群组）、开关每周自动清理，并可立即清空所有消息；Android 中同样可用。
 - **WebRTC（实验性）**——管理员勾选一次即可为所有客户端启用 P2P 媒体；Android 与网页端直连，失败时自动回退 websocket 中继。
@@ -57,6 +49,22 @@ Belka 是一款与 Discord 相当的即时通讯与语音聊天软件，但完�
   再经系统安装器安装。
 - **在 Ygg 网络中省流量**：VAD 静音门和跳过不变的画面/摄像头帧——通话不会
   把空转的信号往 mesh 信道里推。
+
+## 截图
+
+<table>
+  <tr>
+    <td width="25%"><img src="docs/screenshots/android-instance-pick.png" alt="Belka 服务器选择"><br><sub>连接后的实例选择：Clearnet 与 Yggdrasil 同在一列</sub></td>
+    <td width="25%"><img src="docs/screenshots/android-login.png" alt="Belka Android 登录"><br><sub>登录：每个服务器的账号彼此独立</sub></td>
+    <td width="25%"><img src="docs/screenshots/android-chat.png" alt="Belka Android 聊天"><br><sub>加密聊天：回形针、语音消息、通话</sub></td>
+    <td width="25%"><img src="docs/screenshots/android-call.png" alt="Belka Android 通话"><br><sub>拨出通话：运行在前台服务中，后台不掉线</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" colspan="2" align="center"><img src="docs/screenshots/android-settings.png" alt="Belka Android settings" width="38%"><br><sub>设置：强调色与界面语言</sub></td>
+  </tr>
+</table>
+
+截图为模拟器上的真实应用：选择网络与实例、登录、聊天与通话。
 
 ## 工作原理
 
@@ -389,7 +397,3 @@ SDK/NDK，密钥取自以上机密。
 
 MIT——见仓库根目录的 `LICENSE` 文件。
 第三方组件许可证：`android/THIRD-PARTY-NOTICES.md`、`android/licenses/`。
-
-## 添加实例
-
-实例保存在每个仓库根目录的 `instances.json`。提交 PR，在 `clearnet` 或 `ygg` 数组加入 `{"name":"名称","url":"https://..."}`。服务端会读取两个 GitHub 文件及数据目录里的本地 `instances.json`，按 URL 去重。

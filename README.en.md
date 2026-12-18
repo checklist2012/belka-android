@@ -29,14 +29,6 @@ client is a native app without WebView that handles both the regular internet
 (Clearnet) and the closed Yggdrasil network out of the box.
 
 ## Features
-- **Badges**: artist, sponsor and tester; admins grant/revoke them in profiles.
-- **Appearance**: three themes — OLED (pure black with white accent), Steam 2004 (green) and icy blue. Background and accent are baked into each theme, no separate colour picker. Square geometry applies everywhere including the user panel; Belka-style checkboxes and Discord-like font.
-- **Logo and checkboxes**: one SVG mark (eyes, nose, mouth) on the web, in notifications and in the Android icon; settings and admin toggles use Belka-styled checkboxes.
-
-- **Messages and reactions**: consecutive messages from one author stack without repeating the nickname; emoji avatar is a micro-bubble beside the message, time sits inside the bubble. Up to 10 reactions including 👎; reply quotes jump to the original.
-- **Calls**: voice, camera and screen sharing; Bluetooth switches on hot-plug and accept, simple emoji reactions, max two accounts per IP. add a friend from the call screen — a 1:1 call becomes a group call and the invitee gets an accept/decline incoming call.
-- **Account**: the display nickname changes independently from the login (once per hour) without breaking E2E keys or friends; full self-delete is available. "Check for updates" picks an APK compatible with the server.
-
 - **UI in four languages** — Russian, English, Chinese and Hindi; the language follows your system locale or can be picked in settings.
 - **Admin limits & cleanup** — a Belka administrator tunes instance limits (message length, messages per chat before wipe, channels, voice, groups), toggles weekly auto-cleanup and can wipe all messages now; same in Android.
 - **WebRTC (experimental)** — an administrator enables P2P media with one checkbox; Android and web connect directly, and the websocket relay remains an automatic fallback.
@@ -61,6 +53,23 @@ client is a native app without WebView that handles both the regular internet
   the new APK with a SHA-256 check and installs it through the system installer.
 - **Thrifty in the Ygg network**: a VAD silence gate and skipping unchanged
   screen/camera frames — a call doesn't push empty air over the mesh channel.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="25%"><img src="docs/screenshots/android-instance-pick.png" alt="Belka server selection"><br><sub>Instance selection after connecting: Clearnet and Yggdrasil in one list</sub></td>
+    <td width="25%"><img src="docs/screenshots/android-login.png" alt="Belka Android login"><br><sub>Login: accounts are per-server</sub></td>
+    <td width="25%"><img src="docs/screenshots/android-chat.png" alt="Belka Android chat"><br><sub>Encrypted chat: attach, voice messages, call</sub></td>
+    <td width="25%"><img src="docs/screenshots/android-call.png" alt="Belka Android call"><br><sub>Outgoing call: lives in a foreground service, doesn't die in the background</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" colspan="2" align="center"><img src="docs/screenshots/android-settings.png" alt="Belka Android settings" width="38%"><br><sub>Settings: accent color and interface language</sub></td>
+  </tr>
+</table>
+
+Screenshots of the real app on an emulator: network and instance selection,
+login, correspondence and a call.
 
 ## How it works
 
@@ -426,7 +435,3 @@ If Belka is useful to you, you can support its creators and developers directly 
 
 MIT — see the `LICENSE` file at the repository root.
 Third-party component licenses: `android/THIRD-PARTY-NOTICES.md`, `android/licenses/`.
-
-## Adding an instance
-
-Instances live in `instances.json` at each repository root. Open a PR adding `{"name":"Name","url":"https://..."}` to the `clearnet` or `ygg` array. Servers read both GitHub files plus the local `instances.json` in the data directory; URLs are deduplicated.

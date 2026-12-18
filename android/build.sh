@@ -46,7 +46,7 @@ for artifact in \
     com/squareup/okio/okio-jvm/3.6.0/okio-jvm-3.6.0; do
     jar_path="$k/${artifact##*/}.jar"
     if [ ! -s "$jar_path" ]; then
-        curl -fsSL --retry 6 --retry-delay 10 --retry-all-errors "https://repo.maven.apache.org/maven2/$artifact.jar" -o "$work/dependency.jar"
+        curl -fsSL "https://repo.maven.apache.org/maven2/$artifact.jar" -o "$work/dependency.jar"
         mv "$work/dependency.jar" "$jar_path"
     fi
 done
@@ -71,11 +71,7 @@ unzip -p "$cache/yggsocks.aar" classes.jar > "$work/ygg.jar"
 webrtc_aar="$cache/webrtc-$webrtc_version.aar"
 if [ ! -s "$webrtc_aar" ]; then
     echo "==> downloading WebRTC AAR $webrtc_version"
-    # jitpack иногда отдаёт 429 — повторяем с задержкой, иначе релиз падает
-    # на случайном лимите запросов, а не на ошибке кода.
-    curl -fsSL --retry 6 --retry-delay 10 --retry-all-errors \
-        "https://jitpack.io/com/github/webrtc-sdk/android/$webrtc_version/android-$webrtc_version.aar" \
-        -o "$work/webrtc.aar.tmp"
+    curl -fsSL "https://jitpack.io/com/github/webrtc-sdk/android/$webrtc_version/android-$webrtc_version.aar" -o "$work/webrtc.aar.tmp"
     unzip -tq "$work/webrtc.aar.tmp" >/dev/null
     mv "$work/webrtc.aar.tmp" "$webrtc_aar"
 fi
@@ -98,14 +94,6 @@ unzip -oq "$webrtc_aar" 'jni/arm64-v8a/*' 'jni/armeabi-v7a/*' -d "$rtc_jni"
 cp -f "$rtc_jni"/jni/arm64-v8a/* "$work/apk/lib/arm64-v8a/" 2>/dev/null || true
 cp -f "$rtc_jni"/jni/armeabi-v7a/* "$work/apk/lib/armeabi-v7a/" 2>/dev/null || true
 rm -rf "$rtc_jni"
-# Stripping нативных библиотек: убираем локальные символы и отладочную
-# информацию, оставляя .dynsym (JNI_OnLoad / Java_org_webrtc_*).
-if [ -n "${ANDROID_NDK_HOME:-}" ]; then
-    strip_bin=$(set -- "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin/llvm-strip; echo "$1")
-    if [ -x "$strip_bin" ]; then
-        find "$work/apk/lib" -type f -name '*.so' -exec "$strip_bin" --strip-unneeded {} +
-    fi
-fi
 cp "$work/dex"/classes*.dex "$work/apk/"
 (
     cd "$work/apk"

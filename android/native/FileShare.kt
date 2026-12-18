@@ -10,7 +10,6 @@ import okio.buffer
 import org.json.JSONObject
 import java.io.File
 import java.net.URLEncoder
-import java.net.Proxy
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -55,9 +54,6 @@ internal object FileShare {
     }
 
     private val client = OkHttpClient.Builder()
-        // File hosts are public Internet services. Never inherit the Yggdrasil
-        // SOCKS5/Yggstack proxy used by the Belka connection.
-        .proxy(Proxy.NO_PROXY)
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)
@@ -88,18 +84,11 @@ internal object FileShare {
             "gofile" to "https://api.gofile.io/servers",
             "filebin" to "https://filebin.net/",
         )
-        val deadline = android.os.SystemClock.elapsedRealtime() + 6_000
         val workers = probes.map { (name, url) ->
             thread(name = "belka-ping-$name") { ping(url)?.let { latencies[name] = it } }
         }
-        workers.forEach { worker ->
-            worker.join((deadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0))
-        }
+        workers.forEach { it.join(6_000) }
         val byLatency = latencies.entries.sortedBy { it.value }.map { it.key }
-        // Пинг — только подсказка: на someMobile операторов HEAD блокируется,
-        // а сама заливка работает. Поэтому при отсутствии ответов всё равно
-        // пробуем провайдеров по умолчанию, а не сдаёмся сразу.
-        if (byLatency.isEmpty()) return listOf("gofile", "filebin")
         // GoFile — основной: если отвечает, пробуем его первым независимо от пинга.
         return if ("gofile" in byLatency) listOf("gofile") + byLatency.filter { it != "gofile" } else byLatency
     }
@@ -162,8 +151,8 @@ internal object FileShare {
             .put(CountingBody(file.asRequestBody("application/octet-stream".toMediaTypeOrNull()), onProgress))
             .build()
         val text = textReply(request)
-        // Filebin отвечает JSON с готовой ссылкой; формат словаря может
-        // отличаться — парсим либерально: любая https-ссылка из ответа годится.
+        // Filebin отвечает JSON с готовой ссылкой; если формат словаря
+        //unknown парсим либерально: любая https-ссылка из ответа годится.
         Regex("""https://[^\s\"']+""").find(text)?.value?.let { return it }
         return "https://filebin.net/$encoded"
     }
@@ -171,11 +160,6 @@ internal object FileShare {
     private val knownHosts = listOf(
         "gofile.io", "filebin.net", "wormhole.app", "upload.disroot.org", "send.vis.ee",
     )
-
-    private fun isKnownHost(url: String): Boolean {
-        val host = runCatching { java.net.URI(url).host?.lowercase() }.getOrNull().orEmpty()
-        return knownHosts.any { host == it || host.endsWith(".$it") }
-    }
 
     private val previewExt = listOf(
         "png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "mp4", "webm", "mov", "mp3", "wav", "ogg",
@@ -186,18 +170,16 @@ internal object FileShare {
         val path = url.substringBefore('?').lowercase()
         if (previewExt.any { path.endsWith(".$it") }) return true
         // Лендинг файлообменника сам умеет показывать превью.
-        return isKnownHost(url)
+        return knownHosts.any { url.contains("://$it/") }
     }
 
     /** Карточка файла из текста сообщения: наша строка «📎 Файл: …» или чужая ссылка на известный хост. */
     fun card(text: String): Card? {
         val url = Regex("""https?://[^\s<>]+""").find(text)?.value?.trimEnd('.', ',', ')') ?: return null
-        val hostKnown = isKnownHost(url)
+        val hostKnown = knownHosts.any { url.contains("://$it/") }
         val marker = text.lineSequence().firstOrNull { it.startsWith("📎") }
         if (marker == null && !hostKnown) return null
-        // Префикс «File:/Файл:» локализован на отправителе, поэтому режем
-        // только по эмодзи — карточка должна работать и для чужого языка UI.
-        val name = marker?.removePrefix("📎")?.trim()?.substringBeforeLast(" (")?.trim()
+        val name = marker?.removePrefix(L10n.t(R.string.belka_str_012))?.removePrefix("📎")?.trim()?.substringBefore(" (")
             ?.takeIf(String::isNotBlank)
             ?: url.substringAfterLast('/').substringBefore('?').ifBlank { L10n.t(R.string.belka_str_013) }
         val sizeText = marker?.substringAfter("(", "")?.substringBefore(")")?.takeIf(String::isNotBlank).orEmpty()

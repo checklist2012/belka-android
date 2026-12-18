@@ -25,13 +25,9 @@ internal fun NativeActivity.parseInstances(json: JSONObject): List<InstanceEntry
             val rows: List<Pair<String, String>> = when (val raw = arr.opt(i)) {
                 is String -> raw.split(',').map { kindName to it.trim() }
                 is JSONObject -> {
-                    val defaultName = L10n.t(R.string.belka_str_main_instance)
-                    val suppliedName = raw.optString("name").ifBlank { kindName }
+                    val baseName = raw.optString("name").ifBlank { kindName }
                     raw.optString("url").split(',').mapIndexed { idx, part ->
-                        val url = part.trim().trimEnd('/')
-                        val isPrimary = url == net.url.trimEnd('/') ||
-                            suppliedName.equals("Belka (main)", true)
-                        (if (idx == 0 && isPrimary) defaultName else if (idx == 0) suppliedName else kindName) to part.trim()
+                        (if (idx == 0) baseName else kindName) to part.trim()
                     }
                 }
                 else -> emptyList()
@@ -76,7 +72,7 @@ internal fun NativeActivity.initialInstanceEntries(): List<InstanceEntry> {
     for (net in listOf(Network.CLEAR, Network.YGG)) {
         val (savedUrl, savedName) = instanceFor(net)
         if (savedUrl != net.url) add(InstanceEntry(savedName.ifBlank { L10n.t(R.string.belka_str_042) }, savedUrl, net))
-        add(InstanceEntry(L10n.t(R.string.belka_str_main_instance), net.url, net))
+        add(InstanceEntry(if (net == Network.CLEAR) L10n.t(R.string.belka_str_043) else L10n.t(R.string.belka_str_044), net.url, net))
     }
     customInstances().forEach { c ->
         runCatching { add(InstanceEntry(c.name, c.url, Network.valueOf(c.network))) }
