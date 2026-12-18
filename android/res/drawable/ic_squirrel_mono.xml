@@ -3,7 +3,7 @@
     android:width="108dp" android:height="108dp" android:viewportWidth="100" android:viewportHeight="100">
     <group android:pivotX="50" android:pivotY="50" android:scaleX="0.52" android:scaleY="0.52">
         <path android:pathData="M31,42 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0 M61,42 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" android:fillColor="#FFFFFF"/>
-        <path android:pathData="M46,50 L54,50 L50,54 Z" android:fillColor="#FFFFFF"/>
+        <path android:pathData="M45.5,49.5 L54.5,49.5 L50,55 Z" android:fillColor="#FFFFFF"/>
         <path android:pathData="M50,53 L50,57 L45,62 M50,57 L55,62" android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="1.1" android:strokeLineCap="round" android:strokeLineJoin="round"/>
     </group>
 </vector>
