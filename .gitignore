@@ -1,8 +1,0 @@
-*.apk
-*.aab
-android-latest.json
-local.properties
-.gradle/
-build/
-*.p12
-*.keystore
