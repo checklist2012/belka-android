@@ -282,9 +282,9 @@ import org.json.JSONObject
                         }, 10_000)
                     }
                 }
-                fullWidth(limitsCard, button("Установить обновления с GitHub") {
+                fullWidth(limitsCard, button(L10n.t(R.string.belka_str_install_updates)) {
                     request({ it.post("/admin/install-update", JSONObject()); Unit }) {
-                        toast("Обновления установлены")
+                        toast(L10n.t(R.string.belka_str_updates_installed))
                     }
                 })
                 weeklyBox.onBelkaChecked { checked ->

@@ -206,7 +206,7 @@
     <string name="belka_str_presence_title">在线状态</string>
     <string name="belka_str_presence_online">在线</string>
     <string name="belka_str_presence_dnd">请勿打扰</string>
-    <string name="belka_str_presence_invisible">对其他人显示为离线</string>
+    <string name="belka_str_presence_invisible">隐身</string>
     <string name="belka_str_call_add_friend">邀请好友加入通话</string>
     <string name="belka_str_join_server">加入服务器</string>
     <string name="belka_fmt_room_invite">%1$s 邀请你加入 %2$s</string>
@@ -463,6 +463,8 @@
     <string name="belka_donate_dev_title">支持 Belka 开发者</string>
     <string name="belka_str_react_hint">可以添加多个回应（最多 10 个）。选择表情；再次选择可取消。</string>
     <string name="belka_str_reply_original_missing">原始消息尚未加载</string>
+    <string name="belka_str_install_updates">从 GitHub 安装更新</string>
+    <string name="belka_str_updates_installed">更新已安装</string>
     <string name="belka_str_tester_badge">测试者</string>
     <string name="belka_str_tester_grant">授予测试者徽章</string>
     <string name="belka_str_tester_revoke">移除测试者徽章</string>

@@ -3897,8 +3897,9 @@ class NativeActivity : Activity() {
                 val emoji = item.authorEmoji.trim()
                 authorAvatar.text = emoji.ifBlank { item.author.take(1).uppercase() }
             }
+            // Дата рядом со временем внутри бабла: 18.12.26 10:12
             timeView.text = if (item.timestamp > 0)
-                SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(item.timestamp * 1000)) else ""
+                SimpleDateFormat("dd.MM.yy HH:mm", Locale.getDefault()).format(Date(item.timestamp * 1000)) else ""
             timeView.visibility = if (item.timestamp > 0 && !grouped) View.VISIBLE else View.GONE
             setPadding(0, if (grouped) dp(1) else dp(5), 0, dp(1))
             replyQuote.text = item.replyPreview.orEmpty()

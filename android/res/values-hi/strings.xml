@@ -206,7 +206,7 @@
     <string name="belka_str_presence_title">ऑनलाइन स्थिति</string>
     <string name="belka_str_presence_online">ऑनलाइन</string>
     <string name="belka_str_presence_dnd">परेशान न करें</string>
-    <string name="belka_str_presence_invisible">दूसरों को ऑफ़लाइन दिखें</string>
+    <string name="belka_str_presence_invisible">अदृश्य</string>
     <string name="belka_str_call_add_friend">कॉल में मित्र को आमंत्रित करें</string>
     <string name="belka_str_join_server">सर्वर में शामिल हों</string>
     <string name="belka_fmt_room_invite">%1$s ने आपको %2$s में आमंत्रित किया</string>
@@ -463,6 +463,8 @@
     <string name="belka_donate_dev_title">Belka डेवलपर्स का समर्थन करें</string>
     <string name="belka_str_react_hint">आप कई प्रतिक्रियाएँ जोड़ सकते हैं (अधिकतम 10)। इमोजी चुनें; हटाने के लिए फिर चुनें।</string>
     <string name="belka_str_reply_original_missing">मूल संदेश लोड नहीं हुआ</string>
+    <string name="belka_str_install_updates">GitHub से अपडेट इंस्टॉल करें</string>
+    <string name="belka_str_updates_installed">अपडेट इंस्टॉल हो गया</string>
     <string name="belka_str_tester_badge">परीक्षक</string>
     <string name="belka_str_tester_grant">परीक्षक बैज दें</string>
     <string name="belka_str_tester_revoke">परीक्षक बैज हटाएँ</string>

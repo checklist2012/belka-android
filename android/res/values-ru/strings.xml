@@ -206,7 +206,7 @@
     <string name="belka_str_presence_title">Статус присутствия</string>
     <string name="belka_str_presence_online">В сети</string>
     <string name="belka_str_presence_dnd">Не беспокоить</string>
-    <string name="belka_str_presence_invisible">Не в сети для остальных</string>
+    <string name="belka_str_presence_invisible">невидимка</string>
     <string name="belka_str_call_add_friend">Пригласить друга в звонок</string>
     <string name="belka_str_join_server">Вступить на сервер</string>
     <string name="belka_fmt_room_invite">%1$s приглашает вас в группу «%2$s»</string>
@@ -463,6 +463,8 @@
     <string name="belka_donate_dev_title">Поддержать разработчиков проекта Belka</string>
     <string name="belka_str_react_hint">Можно добавить несколько реакций (до 10). Выбери эмодзи; повторный выбор убирает реакцию.</string>
     <string name="belka_str_reply_original_missing">Исходное сообщение не загружено</string>
+    <string name="belka_str_install_updates">Установить обновления с GitHub</string>
+    <string name="belka_str_updates_installed">Обновления установлены</string>
     <string name="belka_str_tester_badge">Тестер</string>
     <string name="belka_str_tester_grant">Выдать значок тестера</string>
     <string name="belka_str_tester_revoke">Снять значок тестера</string>
