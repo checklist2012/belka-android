@@ -3422,7 +3422,6 @@ class NativeActivity : Activity() {
             textSize = size.toFloat()
             setTextColor(ink)
             // Единый системный шрифт (sans). null + NORMAL сохраняет emoji-цепочку.
-            if (bold) setTypeface(null, Typeface.NORMAL)
         }
 
     internal fun belkaCheckBox(label: String, checked: Boolean = false, onChange: ((Boolean) -> Unit)? = null): CheckBox = CheckBox(this).apply {
