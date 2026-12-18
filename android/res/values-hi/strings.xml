@@ -494,4 +494,11 @@
     <string name="adm_upd_token_ok">कॉन्फ़िगर है</string>
     <string name="adm_upd_token_no">सेट नहीं (प्राइवेट रिपॉज़िटरी के लिए ज़रूरी)</string>
     <string name="belka_donate_dev_title">Belka डेवलपर्स का समर्थन करें</string>
+    <string name="belka_str_react_hint">आप कई प्रतिक्रियाएँ जोड़ सकते हैं (अधिकतम 10)। इमोजी चुनें; हटाने के लिए फिर चुनें।</string>
+    <string name="belka_str_reply_original_missing">मूल संदेश लोड नहीं हुआ</string>
+    <string name="belka_str_tester_badge">परीक्षक</string>
+    <string name="belka_str_tester_grant">परीक्षक बैज दें</string>
+    <string name="belka_str_tester_revoke">परीक्षक बैज हटाएँ</string>
+    <string name="belka_str_tester_granted">परीक्षक बैज दिया गया</string>
+    <string name="belka_str_tester_removed">परीक्षक बैज हटाया गया</string>
 </resources>

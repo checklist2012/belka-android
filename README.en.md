@@ -28,6 +28,16 @@ the server runs on your hardware (a VPS or a home router), and the Android
 client is a native app without WebView that handles both the regular internet
 (Clearnet) and the closed Yggdrasil network out of the box.
 
+## What's new in 2.42
+
+- **Message stacks**: messages from the same author within one minute are grouped — the nickname, time and date are shown once per stack instead of above every bubble.
+- **Replies**: tapping the shortened quote jumps to the original message and highlights it, including older loaded history.
+- **Reactions**: 👎, 👏 and 🤔 added. Up to 10 different reactions per message; your own are highlighted and the picker stays open for multiple picks.
+- **Language**: fixed repeated language switching. "System" now really restores the device locale, and the setting always matches the UI.
+- **Layout**: the "+" button in the chat header no longer overlaps the call button.
+- **Tester badge**: admins grant and revoke it from a user's profile; shown as a "🧪 Tester" pill.
+- **Files on Yggdrasil**: uploads go directly from the phone's IP, bypassing the built-in yggstack/SOCKS5; providers are ordered by latency and a failed ping no longer blocks uploads.
+
 ## Features
 - **UI in four languages** — Russian, English, Chinese and Hindi; the language follows your system locale or can be picked in settings.
 - **Admin limits & cleanup** — a Belka administrator tunes instance limits (message length, messages per chat before wipe, channels, voice, groups), toggles weekly auto-cleanup and can wipe all messages now; same in Android.

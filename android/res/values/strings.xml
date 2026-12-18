@@ -494,4 +494,11 @@
     <string name="adm_upd_token_ok">configured</string>
     <string name="adm_upd_token_no">not set (needed for a private repository)</string>
     <string name="belka_donate_dev_title">Support the Belka developers</string>
+    <string name="belka_str_react_hint">You can add several reactions (up to 10). Pick an emoji; pick it again to remove it.</string>
+    <string name="belka_str_reply_original_missing">Original message not loaded</string>
+    <string name="belka_str_tester_badge">Tester</string>
+    <string name="belka_str_tester_grant">Grant tester badge</string>
+    <string name="belka_str_tester_revoke">Remove tester badge</string>
+    <string name="belka_str_tester_granted">Tester badge granted</string>
+    <string name="belka_str_tester_removed">Tester badge removed</string>
 </resources>

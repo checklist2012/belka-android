@@ -88,11 +88,18 @@ internal object FileShare {
             "gofile" to "https://api.gofile.io/servers",
             "filebin" to "https://filebin.net/",
         )
+        val deadline = android.os.SystemClock.elapsedRealtime() + 6_000
         val workers = probes.map { (name, url) ->
             thread(name = "belka-ping-$name") { ping(url)?.let { latencies[name] = it } }
         }
-        workers.forEach { it.join(6_000) }
+        workers.forEach { worker ->
+            worker.join((deadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0))
+        }
         val byLatency = latencies.entries.sortedBy { it.value }.map { it.key }
+        // Пинг — только подсказка: на someMobile операторов HEAD блокируется,
+        // а сама заливка работает. Поэтому при отсутствии ответов всё равно
+        // пробуем провайдеров по умолчанию, а не сдаёмся сразу.
+        if (byLatency.isEmpty()) return listOf("gofile", "filebin")
         // GoFile — основной: если отвечает, пробуем его первым независимо от пинга.
         return if ("gofile" in byLatency) listOf("gofile") + byLatency.filter { it != "gofile" } else byLatency
     }
@@ -155,8 +162,8 @@ internal object FileShare {
             .put(CountingBody(file.asRequestBody("application/octet-stream".toMediaTypeOrNull()), onProgress))
             .build()
         val text = textReply(request)
-        // Filebin отвечает JSON с готовой ссылкой; если формат словаря
-        //unknown парсим либерально: любая https-ссылка из ответа годится.
+        // Filebin отвечает JSON с готовой ссылкой; формат словаря может
+        // отличаться — парсим либерально: любая https-ссылка из ответа годится.
         Regex("""https://[^\s\"']+""").find(text)?.value?.let { return it }
         return "https://filebin.net/$encoded"
     }
@@ -164,6 +171,11 @@ internal object FileShare {
     private val knownHosts = listOf(
         "gofile.io", "filebin.net", "wormhole.app", "upload.disroot.org", "send.vis.ee",
     )
+
+    private fun isKnownHost(url: String): Boolean {
+        val host = runCatching { java.net.URI(url).host?.lowercase() }.getOrNull().orEmpty()
+        return knownHosts.any { host == it || host.endsWith(".$it") }
+    }
 
     private val previewExt = listOf(
         "png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "mp4", "webm", "mov", "mp3", "wav", "ogg",
@@ -174,16 +186,18 @@ internal object FileShare {
         val path = url.substringBefore('?').lowercase()
         if (previewExt.any { path.endsWith(".$it") }) return true
         // Лендинг файлообменника сам умеет показывать превью.
-        return knownHosts.any { url.contains("://$it/") }
+        return isKnownHost(url)
     }
 
     /** Карточка файла из текста сообщения: наша строка «📎 Файл: …» или чужая ссылка на известный хост. */
     fun card(text: String): Card? {
         val url = Regex("""https?://[^\s<>]+""").find(text)?.value?.trimEnd('.', ',', ')') ?: return null
-        val hostKnown = knownHosts.any { url.contains("://$it/") }
+        val hostKnown = isKnownHost(url)
         val marker = text.lineSequence().firstOrNull { it.startsWith("📎") }
         if (marker == null && !hostKnown) return null
-        val name = marker?.removePrefix(L10n.t(R.string.belka_str_012))?.removePrefix("📎")?.trim()?.substringBefore(" (")
+        // Префикс «File:/Файл:» локализован на отправителе, поэтому режем
+        // только по эмодзи — карточка должна работать и для чужого языка UI.
+        val name = marker?.removePrefix("📎")?.trim()?.substringBeforeLast(" (")?.trim()
             ?.takeIf(String::isNotBlank)
             ?: url.substringAfterLast('/').substringBefore('?').ifBlank { L10n.t(R.string.belka_str_013) }
         val sizeText = marker?.substringAfter("(", "")?.substringBefore(")")?.takeIf(String::isNotBlank).orEmpty()

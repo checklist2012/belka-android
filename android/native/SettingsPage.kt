@@ -34,16 +34,12 @@ import org.json.JSONObject
         return if (saved.isEmpty()) L10n.t(R.string.belka_str_lang_system) else L10n.displayName(saved)
     }
 
-    // Язык меняется на лету: resources текущей активити перекрашиваются
-    // под выбранную локаль и страница перерисовывается. Без recreate():
-    // тот пересоздавал активити целиком и заново поднимал транспорт.
-    fun NativeActivity.applyLanguageInPlace() {
-        val wrapped = L10n.wrap(this)
-        L10n.app = wrapped
-        @Suppress("DEPRECATION")
-        resources.updateConfiguration(wrapped.resources.configuration, wrapped.resources.displayMetrics)
-        show(page)
-    }
+    // Смена языка пересоздаёт активити: attachBaseContext заново оборачивает
+    // контекст в свежую локаль, а onRetainNonConfigurationInstance сохраняет
+    // соединение, профиль, звонки и текущую страницу — транспорт не рвётся.
+    // Старый способ с updateConfiguration() копил глобальное состояние и
+    // после нескольких переключений показывал английский при русском выборе.
+    fun NativeActivity.applyLanguageInPlace() = recreate()
 
     fun NativeActivity.pickLanguage() {
         val codes = listOf("", "en", "ru", "zh", "hi")
@@ -52,7 +48,7 @@ import org.json.JSONObject
         }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle(L10n.t(R.string.belka_str_lang_name))
-            .setSingleChoiceItems(labels, codes.indexOf(L10n.savedLang(this))) { dialog, which ->
+            .setSingleChoiceItems(labels, codes.indexOf(L10n.savedLang(this)).coerceAtLeast(0)) { dialog, which ->
                 L10n.saveLang(this, codes[which])
                 dialog.dismiss()
                 applyLanguageInPlace()

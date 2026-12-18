@@ -494,4 +494,11 @@
     <string name="adm_upd_token_ok">已配置</string>
     <string name="adm_upd_token_no">未设置（私有仓库需要）</string>
     <string name="belka_donate_dev_title">支持 Belka 开发者</string>
+    <string name="belka_str_react_hint">可以添加多个回应（最多 10 个）。选择表情；再次选择可取消。</string>
+    <string name="belka_str_reply_original_missing">原始消息尚未加载</string>
+    <string name="belka_str_tester_badge">测试者</string>
+    <string name="belka_str_tester_grant">授予测试者徽章</string>
+    <string name="belka_str_tester_revoke">移除测试者徽章</string>
+    <string name="belka_str_tester_granted">测试者徽章已授予</string>
+    <string name="belka_str_tester_removed">测试者徽章已移除</string>
 </resources>

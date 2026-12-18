@@ -178,6 +178,7 @@ class NativeActivity : Activity() {
         val authorEmoji: String = "",
         val reactions: List<JSONObject> = emptyList(),
         val replyPreview: String? = null,
+        val replyToId: Long? = null,
     )
     internal data class DirectoryRow(
         val title: String, val detail: String, val icon: BelkaIcon, val avatar: String = "",
@@ -1130,6 +1131,7 @@ class NativeActivity : Activity() {
             val row = horizontal().apply { gravity = Gravity.START; setPadding(0, dp(10), 0, dp(2)) }
             if ("artist" in badges) row.addView(badgePill("🎵", L10n.t(R.string.belka_str_150)))
             if ("sponsor" in badges) row.addView(badgePill("💱", L10n.t(R.string.belka_str_151)))
+            if ("tester" in badges) row.addView(badgePill("🧪", L10n.t(R.string.belka_str_tester_badge)))
             if (profile.optBoolean("is_admin")) row.addView(badgePill("🛡️", L10n.t(R.string.belka_str_152)))
             content.addView(row)
         }
@@ -1277,10 +1279,24 @@ class NativeActivity : Activity() {
                         request({ it.post("/admin/users/$userId/badge", obj("kind" to "sponsor")) }) { toast(L10n.t(R.string.belka_str_187)); refresh() }
                     }
                 }.apply { setTextColor(BelkaStyle.danger) })
+                if ("tester" in badges) fullWidth(content, button(L10n.t(R.string.belka_str_tester_revoke)) {
+                    confirmDialog(L10n.t(R.string.belka_str_tester_revoke), L10n.t(R.string.belka_fmt_048, username)) {
+                        request({ it.post("/admin/users/$userId/badge", obj("kind" to "tester")) }) {
+                            toast(L10n.t(R.string.belka_str_tester_removed)); refresh()
+                        }
+                    }
+                }.apply { setTextColor(BelkaStyle.danger) })
+                else fullWidth(content, button(L10n.t(R.string.belka_str_tester_grant)) {
+                    request({ it.post("/admin/users/$userId/badge/grant", obj("kind" to "tester")) }) {
+                        toast(L10n.t(R.string.belka_str_tester_granted)); refresh()
+                    }
+                })
                 if (!profile.optBoolean("is_admin")) fullWidth(content, button(L10n.t(R.string.belka_str_190)) {
                     prompt(L10n.t(R.string.belka_str_191)) { typed ->
                         if (typed.trim() != L10n.t(R.string.belka_str_192)) { toast(L10n.t(R.string.belka_str_193)); return@prompt }
-                        request({ it.post("/admin/users/$userId/grant-admin", obj("confirm" to typed.trim())) }) {
+                        // Сервер проверяет каноничную фразу; локализованный текст
+                        // нужен только для пользователя, в API уходит константа.
+                        request({ it.post("/admin/users/$userId/grant-admin", obj("confirm" to "ДА_СДЕЛАТЬ_АДМИНИСТРАТОРОМ")) }) {
                             toast(L10n.t(R.string.belka_fmt_049, username)); refresh()
                         }
                     }
@@ -2009,13 +2025,14 @@ class NativeActivity : Activity() {
                 val decrypted = runCatching { person.decrypt(row) }.getOrElse { error ->
                     L10n.t(R.string.belka_fmt_024, error.message.orEmpty())
                 }
-                val (text, reply) = unwrapReply(decrypted)
+                val (text, reply, replyToId) = unwrapReply(decrypted)
                 ChatMessage(
                     userLabel(row), text, row.optLong("created_at"), row.optLong("user_id") == person.id,
                     row.optLong("user_id"), roleColorOf(row), active.place.server, row.optLong("id"),
                     authorEmoji = row.optString("avatar_emoji"),
                     reactions = row.optJSONArray("reactions")?.objects().orEmpty(),
                     replyPreview = reply,
+                    replyToId = replyToId,
                 )
             }
         }, onError = {
@@ -2036,13 +2053,35 @@ class NativeActivity : Activity() {
         }
     }
 
-    internal fun unwrapReply(value: String): Pair<String, String?> = runCatching {
+    internal fun unwrapReply(value: String): Triple<String, String?, Long?> = runCatching {
         val envelope = JSONObject(value)
-        val quote = envelope.optJSONObject("belka_reply_v1") ?: return value to null
+        val quote = envelope.optJSONObject("belka_reply_v1") ?: return Triple(value, null, null)
         val body = envelope.optString("text")
-        if (body.isEmpty()) return value to null
-        body to "↪ ${quote.optString("author")}: ${quote.optString("text")}"
-    }.getOrElse { value to null }
+        if (body.isEmpty()) return Triple(value, null, null)
+        Triple(
+            body,
+            "↪ ${quote.optString("author")}: ${quote.optString("text")}",
+            quote.optLong("id").takeIf { it > 0 },
+        )
+    }.getOrElse { Triple(value, null, null) }
+
+    /** Переход к исходному сообщению по клику на цитату в ответе. */
+    internal fun scrollToMessage(id: Long) {
+        val list = messageView ?: return
+        val adapter = messageAdapter ?: return
+        val position = (0 until adapter.count).firstOrNull { adapter.getItem(it)?.id == id }
+        if (position == null) {
+            toast(L10n.t(R.string.belka_str_reply_original_missing))
+            return
+        }
+        list.setSelection(position)
+        list.post {
+            val view = list.getChildAt(position - list.firstVisiblePosition) ?: return@post
+            val previous = view.background
+            view.setBackgroundColor(BelkaStyle.mix(BelkaStyle.surface, accent, .28f))
+            list.postDelayed({ view.background = previous }, 1200)
+        }
+    }
 
     internal fun reloadChat() {
         val active = page as? Page.Chat ?: return
@@ -2062,13 +2101,14 @@ class NativeActivity : Activity() {
                         ownDraftCache[row.optLong("id")] ?: L10n.t(R.string.belka_fmt_024, error.message.orEmpty())
                     else L10n.t(R.string.belka_fmt_024, error.message.orEmpty())
                 }
-                val (text, reply) = unwrapReply(decrypted)
+                val (text, reply, replyToId) = unwrapReply(decrypted)
                 ChatMessage(
                     userLabel(row), text, row.optLong("created_at"), row.optLong("user_id") == person.id,
                     row.optLong("user_id"), roleColorOf(row), active.place.server, row.optLong("id"),
                     authorEmoji = row.optString("avatar_emoji"),
                     reactions = row.optJSONArray("reactions")?.objects().orEmpty(),
                     replyPreview = reply,
+                    replyToId = replyToId,
                 )
             }
         }, onError = { toast(it.message); refresh() }) { messages ->
@@ -3168,7 +3208,9 @@ class NativeActivity : Activity() {
             width = dp(48)
             foreground = icon.drawable(if (primary) onColor(accent) else BelkaStyle.ink, dp(21))
             foregroundGravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            // Иконки в шапке не должны слипаться: между «+» и «позвонить»
+            // остаётся видимый зазор даже на узком экране.
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(6) }
         }
 
     internal fun fullWidth(container: LinearLayout, view: View) {
@@ -3461,6 +3503,8 @@ class NativeActivity : Activity() {
             val max = (MeasureSpec.getSize(widthMeasureSpec) * .84f).toInt().coerceAtMost(dp(560))
             meta.maxWidth = max
             message.maxWidth = max
+            replyQuote.maxWidth = max
+            reactionRow.maxWidth = max
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
 
@@ -3478,18 +3522,23 @@ class NativeActivity : Activity() {
             }
             val position = messageAdapter?.getPosition(item) ?: -1
             val previous = if (position > 0) messageAdapter?.getItem(position - 1) else null
-            val grouped = previous != null && previous.userId == item.userId &&
+            val grouped = previous != null && previous.userId == item.userId && item.userId > 0 &&
+                previous.id > 0 && item.id > 0 && item.replyToId == null &&
                 previous.timestamp > 0 && item.timestamp > 0 &&
                 previous.timestamp / 60 == item.timestamp / 60
-            meta.visibility = View.VISIBLE
-            // Metadata stays visible for every message; same-author messages
-            // are visually grouped only by tighter spacing.
+            // Заголовок (ник + время + дата) показываем один раз на стопку:
+            // сообщения одного автора в одну минуту идут под общим заголовком.
+            meta.visibility = if (grouped) View.GONE else View.VISIBLE
             timeView.text = if (item.timestamp > 0)
                 SimpleDateFormat("HH:mm · dd.MM.yyyy", Locale.getDefault()).format(Date(item.timestamp * 1000)) else ""
-            timeView.visibility = if (item.timestamp > 0) View.VISIBLE else View.GONE
+            timeView.visibility = if (!grouped && item.timestamp > 0) View.VISIBLE else View.GONE
             setPadding(0, if (grouped) dp(1) else dp(5), 0, dp(1))
             replyQuote.text = item.replyPreview.orEmpty()
             replyQuote.visibility = if (item.replyPreview == null) View.GONE else View.VISIBLE
+            replyQuote.isClickable = item.replyToId != null
+            replyQuote.setOnClickListener { _ ->
+                item.replyToId?.let(::scrollToMessage)
+            }
             meta.isClickable = item.userId > 0
             meta.setOnClickListener { if (item.userId > 0) openProfile(item.userId, item.serverId) }
             message.text = item.body
@@ -3523,15 +3572,28 @@ class NativeActivity : Activity() {
                         toast(L10n.t(R.string.belka_str_copied))
                     }
                     if (item.id > 0) actions += L10n.t(R.string.belka_str_react) to {
-                        val emojis = arrayOf("👍", "❤️", "😂", "😮", "😢", "🙏", "🔥")
-                        AlertDialog.Builder(this@NativeActivity)
-                            .setTitle(L10n.t(R.string.belka_str_react))
-                            .setItems(emojis) { _, selected ->
-                                request({ it.post(
-                                    "/conversations/${(page as? Page.Chat)?.place?.id}/messages/${item.id}/reactions",
-                                    obj("emoji" to emojis[selected]),
-                                ) }) { reloadChat() }
-                            }.show()
+                        val emojis = arrayOf("👍", "👎", "❤️", "😂", "😮", "😢", "🙏", "🔥", "👏", "🤔")
+                        // Меню остаётся открытым после постановки реакции: можно
+                        // навешать несколько разных эмодзи на одно сообщение.
+                        fun showPicker() {
+                            AlertDialog.Builder(this@NativeActivity)
+                                .setTitle(L10n.t(R.string.belka_str_react))
+                                .setMessage(L10n.t(R.string.belka_str_react_hint))
+                                .setItems(emojis) { _, selected ->
+                                    request({
+                                        it.post(
+                                            "/conversations/${(page as? Page.Chat)?.place?.id}/messages/${item.id}/reactions",
+                                            obj("emoji" to emojis[selected]),
+                                        )
+                                    }, onError = { error -> toast(error.message) }) {
+                                        reloadChat()
+                                        showPicker()
+                                    }
+                                }
+                                .setNegativeButton(L10n.t(R.string.belka_str_051), null)
+                                .show()
+                        }
+                        showPicker()
                     }
                 }
                 if (item.id > 0 && (item.own || isAdmin)) {
@@ -3557,7 +3619,7 @@ class NativeActivity : Activity() {
                 reactionRow.visibility = View.VISIBLE
                 item.reactions.forEach { reaction ->
                     val emoji = reaction.optString("emoji")
-                    val chip = button("$emoji ${reaction.optInt("count")}") {
+                    val chip = button("$emoji ${reaction.optInt("count")}", primary = reaction.optBoolean("mine")) {
                         request({ it.post(
                             "/conversations/${(page as? Page.Chat)?.place?.id}/messages/${item.id}/reactions",
                             obj("emoji" to emoji),
@@ -3572,6 +3634,7 @@ class NativeActivity : Activity() {
             if (voice == null) {
                 voiceRow.visibility = View.GONE
                 voicePlay.tag = null
+                voicePlay.isEnabled = true
                 message.visibility = if (inviteCode != null) View.GONE else View.VISIBLE
             } else {
                 val (voiceId, voiceDur) = voice
