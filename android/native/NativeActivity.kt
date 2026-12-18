@@ -3864,7 +3864,7 @@ class NativeActivity : Activity() {
 
         init {
             setPadding(0, dp(5), 0, dp(5))
-            bubble.addView(authorAvatar, 0, LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+            bubble.addView(authorAvatar, 0, LinearLayout.LayoutParams(dp(40), dp(40)).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 marginEnd = dp(8)
             })
@@ -3887,7 +3887,7 @@ class NativeActivity : Activity() {
             bubble.gravity = edge or Gravity.CENTER_VERTICAL
             // Порядок: у своих — бабл слева, аватарка справа; у чужих — наоборот.
             bubble.removeAllViews()
-            val avatarParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+            val avatarParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 if (item.own) marginStart = dp(8) + squareGap else marginEnd = dp(8) + squareGap
             }

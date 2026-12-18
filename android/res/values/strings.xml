@@ -488,6 +488,9 @@
     <string name="belka_theme_green">Forest</string>
     <string name="belka_theme_plum">Plum</string>
     <string name="belka_theme_black">Black</string>
+    <string name="belka_theme_oled">OLED</string>
+    <string name="belka_theme_steam2004">Steam 2004</string>
+    <string name="belka_theme_ice">Icy blue</string>
     <string name="belka_theme_violet">Deep violet</string>
     <string name="belka_theme_teal">Deep teal</string>
     <string name="belka_theme_sand">Sand</string>

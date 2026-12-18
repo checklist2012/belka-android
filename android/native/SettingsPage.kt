@@ -118,12 +118,8 @@ import org.json.JSONObject
         // Фон интерфейса: тёмные палитры разных оттенков.
         appearance.addView(text(L10n.t(R.string.belka_str_bg_theme), 15).apply { setPadding(0, dp(2), 0, dp(2)) })
         val themes = listOf(
-            L10n.t(R.string.belka_theme_brown), L10n.t(R.string.belka_theme_graphite),
-            L10n.t(R.string.belka_theme_blue), L10n.t(R.string.belka_theme_green),
-            L10n.t(R.string.belka_theme_plum), L10n.t(R.string.belka_theme_black),
-            L10n.t(R.string.belka_theme_violet), L10n.t(R.string.belka_theme_teal),
-            L10n.t(R.string.belka_theme_sand), L10n.t(R.string.belka_theme_rose),
-            L10n.t(R.string.belka_theme_steel), L10n.t(R.string.belka_theme_charcoal),
+            L10n.t(R.string.belka_theme_oled), L10n.t(R.string.belka_theme_steam2004),
+            L10n.t(R.string.belka_theme_ice),
         )
         val currentTheme = prefs.getInt("theme", 0)
         themes.chunked(4).forEachIndexed { row, rowThemes ->

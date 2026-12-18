@@ -488,6 +488,9 @@
     <string name="belka_theme_green">森林绿</string>
     <string name="belka_theme_plum">梅紫</string>
     <string name="belka_theme_black">黑色</string>
+    <string name="belka_theme_oled">OLED</string>
+    <string name="belka_theme_steam2004">Steam 2004</string>
+    <string name="belka_theme_ice">冰蓝</string>
     <string name="belka_theme_violet">深紫</string>
     <string name="belka_theme_teal">深青</string>
     <string name="belka_theme_sand">沙色</string>
