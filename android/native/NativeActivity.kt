@@ -783,7 +783,12 @@ class NativeActivity : Activity() {
                 tools.addView(searchRow)
                 var searchGeneration = 0
                 var searchTask: Runnable? = null
-                var cachedFriends: List<JSONObject> = emptyList()
+                val showFriends: (List<JSONObject>) -> Unit = { friends ->
+                    cachedFriends = friends
+                    if (page == active) rows(list, friendRows(friends), L10n.t(R.string.belka_str_093)) {
+                        openProfile(friends[it].getLong("id"), null, friends[it].optBoolean("online"), "friend")
+                    }
+                }
                 query.addTextChangedListener(object : android.text.TextWatcher {
                     override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -791,22 +796,9 @@ class NativeActivity : Activity() {
                         val generation = ++searchGeneration
                         val term = s?.toString()?.trim().orEmpty()
                         if (term.isBlank()) {
-                            request({ (it.get("/friends") as JSONArray).objects() }) { friends ->
-                                cachedFriends = friends
-                                if (page == active && generation == searchGeneration) rows(list, friends.map {
-                                    DirectoryRow(
-                                        it.optString("display_name").ifBlank { it.optString("username") },
-                                        when {
-                                            !it.optBoolean("online") -> L10n.t(R.string.belka_str_092)
-                                            it.optString("presence_status") == "dnd" -> L10n.t(R.string.belka_str_presence_dnd)
-                                            else -> L10n.t(R.string.belka_str_091)
-                                        },
-                                        BelkaIcon.FRIENDS, it.optString("avatar_emoji"),
-                                    )
-                                }, L10n.t(R.string.belka_str_093)) {
-                                    openProfile(friends[it].getLong("id"), null, friends[it].optBoolean("online"), "friend")
-                                }
-                            }
+                            // Пустой поиск не дёргает сеть второй раз — показываем кэш.
+                            if (cachedFriends.isNotEmpty()) showFriends(cachedFriends)
+                            else request({ (it.get("/friends") as JSONArray).objects() }, done = showFriends)
                             return
                         }
                         searchTask = Runnable {
@@ -821,23 +813,8 @@ class NativeActivity : Activity() {
                     }
                     override fun afterTextChanged(s: android.text.Editable?) = Unit
                 })
-                request({ (it.get("/friends") as JSONArray).objects() }) { friends ->
-                    cachedFriends = friends
-                    if (page == active) rows(list, friends.map {
-                        DirectoryRow(
-                            it.optString("display_name").ifBlank { it.optString("username") },
-                            when {
-                                !it.optBoolean("online") -> L10n.t(R.string.belka_str_092)
-                                it.optString("presence_status") == "dnd" -> L10n.t(R.string.belka_str_presence_dnd)
-                                else -> L10n.t(R.string.belka_str_091)
-                            },
-                            BelkaIcon.FRIENDS, it.optString("avatar_emoji"),
-                        )
-                    }, L10n.t(R.string.belka_str_093)) {
-                        val friend = friends[it]
-                        openProfile(friend.getLong("id"), null, friend.optBoolean("online"), "friend")
-                    }
-                }
+                if (cachedFriends.isNotEmpty()) showFriends(cachedFriends)
+                request({ (it.get("/friends") as JSONArray).objects() }, done = showFriends)
             }
             L10n.t(R.string.belka_str_094) -> {
                 tools.addView(button(L10n.t(R.string.belka_str_095), icon = BelkaIcon.ADD) { prompt(L10n.t(R.string.belka_str_096)) { name ->
@@ -2402,7 +2379,8 @@ class NativeActivity : Activity() {
                 }
             }
             "presence" -> {
-                if (page is Page.Directory || page is Page.Members) show(page)
+                mainHandler.removeCallbacks(presenceRefresh)
+                mainHandler.postDelayed(presenceRefresh, 500)
             }
             "room_invite" -> {
                 playNotif()
@@ -2496,8 +2474,8 @@ class NativeActivity : Activity() {
         if (page == Page.Call && client.place == null) goBack()
         // Лёгкие события не перестраивают весь UI звонка — только состав
         // и состояние медиа требуют полного обновления плиток.
-        if (type !in setOf("voice_speaking", "voice_reaction", "voice_activity",
-                "nickname_changed", "message_reactions", "message")) {
+        if (type !in setOf("voice_reaction", "nickname_changed",
+                "message_reactions", "message")) {
             refreshCallControls()
         }
     }
@@ -3716,9 +3694,17 @@ class NativeActivity : Activity() {
 
     internal fun rows(view: ListView, labels: List<DirectoryRow>, empty: String, onTap: (Int) -> Unit) {
         (view.emptyView as TextView).text = empty
-        view.adapter = object : ArrayAdapter<DirectoryRow>(this, android.R.layout.simple_list_item_1, labels) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
-                ((convertView as? DirectoryTile) ?: DirectoryTile()).apply { bind(requireNotNull(getItem(position))) }
+        val existing = view.adapter as? ArrayAdapter<DirectoryRow>
+        if (existing == null) {
+            view.adapter = object : ArrayAdapter<DirectoryRow>(this, android.R.layout.simple_list_item_1, labels) {
+                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                    ((convertView as? DirectoryTile) ?: DirectoryTile()).apply { bind(requireNotNull(getItem(position))) }
+            }
+        } else {
+            existing.setNotifyOnChange(false)
+            existing.clear()
+            existing.addAll(labels)
+            existing.notifyDataSetChanged()
         }
         view.onItemClickListener = AdapterView.OnItemClickListener { _, _, index, _ -> onTap(index) }
     }
@@ -3835,7 +3821,7 @@ class NativeActivity : Activity() {
 
         init {
             setPadding(0, dp(5), 0, dp(5))
-            bubble.addView(authorAvatar, 0, LinearLayout.LayoutParams(dp(26), dp(26)).apply { gravity = Gravity.BOTTOM })
+            bubble.addView(authorAvatar, 0, LinearLayout.LayoutParams(dp(26), dp(26)).apply { gravity = Gravity.CENTER_VERTICAL })
             addView(bubble, alignment)
         }
 
@@ -3849,11 +3835,13 @@ class NativeActivity : Activity() {
         fun bind(item: ChatMessage, position: Int) {
             val edge = if (item.own) Gravity.END else Gravity.START
             alignment.gravity = edge
-            bubble.gravity = edge
+            // Аватарка центрируется по вертикали бабла, а не прилипает к краю.
+            bubble.gravity = edge or Gravity.CENTER_VERTICAL
             // Порядок: у своих — бабл слева, аватарка справа; у чужих — наоборот.
             bubble.removeAllViews()
-            if (item.own) { bubble.addView(content); bubble.addView(authorAvatar) }
-            else { bubble.addView(authorAvatar); bubble.addView(content) }
+            val avatarParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply { gravity = Gravity.CENTER_VERTICAL }
+            if (item.own) { bubble.addView(content); bubble.addView(authorAvatar, avatarParams) }
+            else { bubble.addView(authorAvatar, avatarParams); bubble.addView(content) }
             val previous = if (position > 0) messageAdapter?.getItem(position - 1) else null
             // Стопка — любые подряд сообщения одного автора, без привязки к минуте.
             val grouped = previous != null && previous.userId == item.userId && item.userId > 0 &&

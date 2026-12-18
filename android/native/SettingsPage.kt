@@ -152,31 +152,47 @@ import org.json.JSONObject
         val themes = listOf(
             L10n.t(R.string.belka_theme_brown), L10n.t(R.string.belka_theme_graphite),
             L10n.t(R.string.belka_theme_blue), L10n.t(R.string.belka_theme_green),
-            L10n.t(R.string.belka_theme_plum),
+            L10n.t(R.string.belka_theme_plum), L10n.t(R.string.belka_theme_black),
+            L10n.t(R.string.belka_theme_violet), L10n.t(R.string.belka_theme_teal),
+            L10n.t(R.string.belka_theme_sand), L10n.t(R.string.belka_theme_rose),
+            L10n.t(R.string.belka_theme_steel), L10n.t(R.string.belka_theme_charcoal),
         )
-        val themeRow = horizontal()
-        themes.forEachIndexed { index, label ->
-            val holder = FrameLayout(this).apply {
-                contentDescription = label
-                isSelected = prefs.getInt("theme", 0) == index
-                setOnClickListener {
-                    prefs.edit().putInt("theme", index).apply()
-                    BelkaStyle.applyTheme(index)
-                    window.statusBarColor = BelkaStyle.background
-                    window.navigationBarColor = BelkaStyle.background
-                    settingsPage()
-                    settingsScroll?.let { updated -> updated.post { updated.scrollTo(0, scroll.scrollY) } }
+        val currentTheme = prefs.getInt("theme", 0)
+        themes.chunked(4).forEach { rowThemes ->
+            val themeRow = horizontal()
+            rowThemes.forEach { (index, label) ->
+                val palette = BelkaStyle.themeAt(index)
+                val selected = currentTheme == index
+                val holder = FrameLayout(this).apply {
+                    contentDescription = label
+                    isSelected = selected
+                    isFocusable = true
+                    setOnClickListener {
+                        val y = scroll.scrollY
+                        prefs.edit().putInt("theme", index).apply()
+                        BelkaStyle.applyTheme(index)
+                        window.statusBarColor = BelkaStyle.background
+                        window.navigationBarColor = BelkaStyle.background
+                        settingsPage()
+                        settingsScroll?.let { updated -> updated.post { updated.scrollTo(0, y) } }
+                    }
+                    // Яркое кольцо вокруг выбранной темы, а не тусклый серый фон.
+                    foreground = shape(android.graphics.Color.TRANSPARENT, 12,
+                        if (selected) BelkaStyle.brighter(accent, .25f) else android.graphics.Color.TRANSPARENT)
                 }
+                val sample = text(if (selected) "✓" else "", 15, bold = true).apply {
+                    gravity = Gravity.CENTER
+                    setTextColor(if (selected) BelkaStyle.ink else BelkaStyle.muted)
+                    background = shape(
+                        if (selected) BelkaStyle.brighter(palette.surface, .22f) else palette.surface,
+                        10, if (selected) BelkaStyle.ink else BelkaStyle.outline,
+                    )
+                }
+                holder.addView(sample, FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER))
+                themeRow.addView(holder, LinearLayout.LayoutParams(0, dp(52), 1f))
             }
-            val sample = text(if (prefs.getInt("theme", 0) == index) "✓" else "", 15, bold = true).apply {
-                gravity = Gravity.CENTER
-                setTextColor(BelkaStyle.ink)
-                background = shape(BelkaStyle.raised, 10, BelkaStyle.outline)
-            }
-            holder.addView(sample, FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER))
-            themeRow.addView(holder, LinearLayout.LayoutParams(0, dp(52), 1f))
+            appearance.addView(themeRow)
         }
-        appearance.addView(themeRow)
 
         fullWidth(appearance, soundToggleRow(L10n.t(R.string.belka_str_geometry), prefs.getBoolean("squareGeometry", false)) { checked ->
             prefs.edit().putBoolean("squareGeometry", checked).apply()

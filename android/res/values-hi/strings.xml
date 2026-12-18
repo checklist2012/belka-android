@@ -487,6 +487,13 @@
     <string name="belka_theme_blue">आधी रात नीला</string>
     <string name="belka_theme_green">वन हरा</string>
     <string name="belka_theme_plum">प्लम</string>
+    <string name="belka_theme_black">काला</string>
+    <string name="belka_theme_violet">गहरा बैंगनी</string>
+    <string name="belka_theme_teal">गहरा हरा-नीला</string>
+    <string name="belka_theme_sand">रेतीला</string>
+    <string name="belka_theme_rose">गुलाबी</string>
+    <string name="belka_theme_steel">स्टील नीला</string>
+    <string name="belka_theme_charcoal">कोयला</string>
     <string name="belka_str_geometry">वर्गाकार बटन</string>
     <string name="belka_accent_red">लाल</string>
     <string name="belka_accent_teal">टील</string>

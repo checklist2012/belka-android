@@ -487,6 +487,13 @@
     <string name="belka_theme_blue">Midnight blue</string>
     <string name="belka_theme_green">Forest</string>
     <string name="belka_theme_plum">Plum</string>
+    <string name="belka_theme_black">Black</string>
+    <string name="belka_theme_violet">Deep violet</string>
+    <string name="belka_theme_teal">Deep teal</string>
+    <string name="belka_theme_sand">Sand</string>
+    <string name="belka_theme_rose">Dusty rose</string>
+    <string name="belka_theme_steel">Steel blue</string>
+    <string name="belka_theme_charcoal">Charcoal</string>
     <string name="belka_str_geometry">Square buttons</string>
     <string name="belka_accent_red">Red</string>
     <string name="belka_accent_teal">Teal</string>

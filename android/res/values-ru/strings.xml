@@ -487,6 +487,13 @@
     <string name="belka_theme_blue">Полночный синий</string>
     <string name="belka_theme_green">Лес</string>
     <string name="belka_theme_plum">Слива</string>
+    <string name="belka_theme_black">Чёрный</string>
+    <string name="belka_theme_violet">Глубокий фиолетовый</string>
+    <string name="belka_theme_teal">Глубокий бирюзовый</string>
+    <string name="belka_theme_sand">Песочный</string>
+    <string name="belka_theme_rose">Пыльная роза</string>
+    <string name="belka_theme_steel">Стальной</string>
+    <string name="belka_theme_charcoal">Угольный</string>
     <string name="belka_str_geometry">Квадратные кнопки</string>
     <string name="belka_accent_red">Красный</string>
     <string name="belka_accent_teal">Бирюзовый</string>

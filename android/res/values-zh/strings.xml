@@ -487,6 +487,13 @@
     <string name="belka_theme_blue">午夜蓝</string>
     <string name="belka_theme_green">森林绿</string>
     <string name="belka_theme_plum">梅紫</string>
+    <string name="belka_theme_black">黑色</string>
+    <string name="belka_theme_violet">深紫</string>
+    <string name="belka_theme_teal">深青</string>
+    <string name="belka_theme_sand">沙色</string>
+    <string name="belka_theme_rose">玫瑰粉</string>
+    <string name="belka_theme_steel">钢蓝</string>
+    <string name="belka_theme_charcoal">炭灰</string>
     <string name="belka_str_geometry">方形按钮</string>
     <string name="belka_accent_red">红色</string>
     <string name="belka_accent_teal">青色</string>
