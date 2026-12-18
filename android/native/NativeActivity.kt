@@ -594,20 +594,18 @@ class NativeActivity : Activity() {
         val name = input(L10n.t(R.string.belka_str_059))
         val password = input(L10n.t(R.string.belka_str_060), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val totp = input(L10n.t(R.string.belka_str_061), InputType.TYPE_CLASS_NUMBER).apply { visibility = View.GONE }
-        val bootstrap = input(L10n.t(R.string.belka_str_062)).apply { visibility = View.GONE }
         val status = text("", 14, BelkaStyle.danger).apply { visibility = View.GONE }
         brand(content, "Belka", L10n.t(R.string.belka_str_063))
         content.addView(sectionLabel(L10n.t(R.string.belka_fmt_006, network.label) + chosenInstanceName.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty()))
         name.setAutofillHints(View.AUTOFILL_HINT_USERNAME)
         password.setAutofillHints(View.AUTOFILL_HINT_PASSWORD)
-        listOf(name, password, totp, bootstrap).forEach(content::addView)
+        listOf(name, password, totp).forEach(content::addView)
         val enter = button(L10n.t(R.string.belka_str_064), primary = true) {}
         val register = button(L10n.t(R.string.belka_str_065)) {}
         fun submit(create: Boolean) {
             val username = name.text.toString().trim()
             val pass = password.text.toString()
             val code = totp.text.toString().trim()
-            val first = bootstrap.text.toString().trim()
             status.visibility = View.VISIBLE
             status.setTextColor(BelkaStyle.danger)
             if (username.isBlank() || pass.isBlank()) { status.text = L10n.t(R.string.belka_str_066); return }
@@ -618,7 +616,6 @@ class NativeActivity : Activity() {
             request({ api ->
                 val credentials = Identity.credentials(username, pass, create)
                 if (code.isNotBlank()) credentials.put("totp_code", code)
-                if (first.isNotBlank()) credentials.put("bootstrap_code", first)
                 val account = api.post(if (create) "/register" else "/login", credentials) as JSONObject
                 val person = Identity.open(account, pass, pins(api.network, api.baseUrl))
                 runCatching { SavedSession(this, api.network, api.baseUrl).write(
