@@ -2430,7 +2430,6 @@ class NativeActivity : Activity() {
             }
             "voice_reaction" -> {
                 if (page == Page.Call && calls?.place?.id == data.optLong("conversation_id")) {
-                    flyReaction(data.optString("emoji"))
                 }
             }
             "call_busy" -> toast(data.optString("message"))
@@ -2529,22 +2528,7 @@ class NativeActivity : Activity() {
     }
 
     /** Летящие эмодзи поверх интерфейса звонка. */
-    internal fun flyReaction(emoji: String) {
-        val layer = reactionLayer ?: return
-        if (emoji.isBlank()) return
-        val view = text(emoji, 32)
-        val params = FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START)
-        params.leftMargin = dp((20..75).random())
-        params.bottomMargin = dp(40)
-        layer.addView(view, params)
-        view.animate()
-            .translationY(-dp(360).toFloat())
-            .rotation((-60..60).random().toFloat())
-            .alpha(0f)
-            .setDuration(1400)
-            .withEndAction { layer.removeView(view) }
-        while (layer.childCount > 40) layer.removeViewAt(0)
-    }
+
 
     /** Уведомление только с именем отправителя — текст сообщений E2E и сервер его не видит. */
     internal fun showMessageNotification(conversationId: Long, sender: String) {
@@ -3698,8 +3682,8 @@ class NativeActivity : Activity() {
         reactionButtons = vertical().apply {
             visibility = View.GONE
             elevation = dp(6).toFloat()
-            addView(button("❤️") { flyReaction("❤️"); calls?.reaction("❤️") })
-            addView(button("😂") { flyReaction("😂"); calls?.reaction("😂") })
+            addView(button("❤️") { calls?.reaction("❤️") })
+            addView(button("😂") { calls?.reaction("😂") })
         }.also { buttons ->
             frame.addView(buttons, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL).apply {
                 marginEnd = dp(10)

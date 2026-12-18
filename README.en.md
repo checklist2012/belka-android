@@ -34,7 +34,7 @@ client is a native app without WebView that handles both the regular internet
 - **New logo and checkboxes (2.50)**: a soft apple-style squirrel with a round face, big eyes with highlights and a small mouth — one SVG on the web, in notifications and in the Android icon; settings and admin toggles use Belka-styled checkboxes.
 
 - **Messages and reactions**: consecutive messages from one author stack without repeating the nickname; emoji avatar is a micro-bubble beside the message, time sits inside the bubble. Up to 10 reactions including 👎; reply quotes jump to the original.
-- **Calls**: voice, camera and screen sharing; Bluetooth switches on hot-plug and accept, Periscope-style multicolor reactions, max two accounts per IP. add a friend from the call screen — a 1:1 call becomes a group call and the invitee gets an accept/decline incoming call.
+- **Calls**: voice, camera and screen sharing; Bluetooth switches on hot-plug and accept, simple emoji reactions, max two accounts per IP. add a friend from the call screen — a 1:1 call becomes a group call and the invitee gets an accept/decline incoming call.
 - **Account**: the display nickname changes independently from the login (once per hour) without breaking E2E keys or friends; full self-delete is available. "Check for updates" picks an APK compatible with the server.
 
 - **UI in four languages** — Russian, English, Chinese and Hindi; the language follows your system locale or can be picked in settings.
