@@ -3945,27 +3945,21 @@ class NativeActivity : Activity() {
                     }
                     if (item.id > 0) actions += L10n.t(R.string.belka_str_react) to {
                         val emojis = arrayOf("👍", "👎", "❤️", "😂", "😮", "😢", "🙏", "🔥", "👏", "🤔")
-                        // Меню остаётся открытым после постановки реакции: можно
-                        // навешать несколько разных эмодзи на одно сообщение.
-                        fun showPicker() {
-                            alertBuilder()
-                                .setTitle(L10n.t(R.string.belka_str_react))
-                                .setMessage(L10n.t(R.string.belka_str_react_hint))
-                                .setItems(emojis) { _, selected ->
-                                    request({
-                                        it.post(
-                                            "/conversations/${(page as? Page.Chat)?.place?.id}/messages/${item.id}/reactions",
-                                            obj("emoji" to emojis[selected]),
-                                        )
-                                    }, onError = { error -> toast(error.message) }) {
-                                        reloadChat()
-                                        showPicker()
-                                    }
+                        // Одна реакция за выбор: после отправки меню закрывается.
+                        alertBuilder()
+                            .setTitle(L10n.t(R.string.belka_str_react))
+                            .setItems(emojis) { _, selected ->
+                                request({
+                                    it.post(
+                                        "/conversations/${(page as? Page.Chat)?.place?.id}/messages/${item.id}/reactions",
+                                        obj("emoji" to emojis[selected]),
+                                    )
+                                }, onError = { error -> toast(error.message) }) {
+                                    reloadChat()
                                 }
-                                .setNegativeButton(L10n.t(R.string.belka_str_051), null)
-                                .showOverChat()
-                        }
-                        showPicker()
+                            }
+                            .setNegativeButton(L10n.t(R.string.belka_str_051), null)
+                            .showOverChat()
                     }
                 }
                 if (item.id > 0 && (item.own || isAdmin)) {
