@@ -2380,9 +2380,6 @@ class NativeActivity : Activity() {
                 cachedChatRows.firstOrNull { it.getLong("id") == uid }?.let {
                     if (it.optString("kind") == "dm") it.put("name", nickname)
                 }
-                cachedFriends.firstOrNull { it.getLong("id") == uid }?.let {
-                    it.put("display_name", nickname)
-                }
                 refreshChatList()
                 if (page == Page.Settings) settingsPage()
                 if (page is Page.Chat) reloadChat()
