@@ -29,12 +29,11 @@ client is a native app without WebView that handles both the regular internet
 (Clearnet) and the closed Yggdrasil network out of the box.
 
 ## Features
-- **Badges**: artist, sponsor and tester; admins grant/revoke them in profiles. Full self-delete and voice-message recall are available to users.
-- **Appearance and nickname**: square or rounded buttons, dark background themes (incl. steam-green), CS 1.6 amber accent; nickname changes once per hour and updates for everyone instantly. Emoji avatar chips beside each bubble and time inside it.
-- **Calls**: Bluetooth headset switches on hot-plug and accept; Periscope-style multicolor heart reactions; max two accounts per IP.
+- **Badges**: artist, sponsor and tester; admins grant/revoke them in profiles.
+- **Appearance**: square or rounded buttons, dark background themes (incl. steam-green) and CS 1.6 amber accent.
 
 - **Messages and reactions**: consecutive messages from one author stack without repeating the nickname; emoji avatar is a micro-bubble beside the message, time sits inside the bubble. Up to 10 reactions including 👎; reply quotes jump to the original.
-- **Calls**: add a friend from the call screen — a 1:1 call becomes a group call and the invitee gets an accept/decline incoming call.
+- **Calls**: voice, camera and screen sharing; Bluetooth switches on hot-plug and accept, Periscope-style multicolor reactions, max two accounts per IP. add a friend from the call screen — a 1:1 call becomes a group call and the invitee gets an accept/decline incoming call.
 - **Account**: the display nickname changes independently from the login (once per hour) without breaking E2E keys or friends; full self-delete is available. "Check for updates" picks an APK compatible with the server.
 
 - **UI in four languages** — Russian, English, Chinese and Hindi; the language follows your system locale or can be picked in settings.
