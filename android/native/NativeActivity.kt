@@ -1048,9 +1048,7 @@ class NativeActivity : Activity() {
         val boxes = linkedMapOf<String, CheckBox>()
         val existing = role?.optJSONObject("permissions") ?: JSONObject()
         for ((key, label) in permissionDefs()) {
-            val box = CheckBox(this).apply {
-                text = label; setTextColor(BelkaStyle.ink); isChecked = existing.optBoolean(key)
-            }
+            val box = belkaCheckBox(label, existing.optBoolean(key))
             boxes[key] = box
             content.addView(box)
         }
@@ -3447,6 +3445,23 @@ class NativeActivity : Activity() {
             // Единый системный шрифт (sans). null + NORMAL сохраняет emoji-цепочку.
             if (bold) setTypeface(null, Typeface.NORMAL)
         }
+
+    internal fun belkaCheckBox(label: String, checked: Boolean = false, onChange: ((Boolean) -> Unit)? = null): CheckBox = CheckBox(this).apply {
+        text = label
+        setTextColor(BelkaStyle.ink)
+        textSize = 14f
+        includeFontPadding = false
+        isChecked = checked
+        setButtonDrawable(null)
+        compoundDrawablePadding = dp(10)
+        fun redraw(value: Boolean) {
+            setCompoundDrawablesRelativeWithIntrinsicBounds(
+                BelkaStyle.checkDrawable(value, accent, dp(20)), null, null, null,
+            )
+        }
+        redraw(checked)
+        setOnCheckedChangeListener { _, value -> redraw(value); onChange?.invoke(value) }
+    }
 
     internal fun TextView.limitLine() {
         maxLines = 1

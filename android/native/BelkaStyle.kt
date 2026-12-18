@@ -59,6 +59,32 @@ internal object BelkaStyle {
     val dangerSurface = 0xff48232e.toInt()
     val online = 0xffa4d5a5.toInt()
 
+    /** Собственная галочка вместо системной: та же геометрия, что у кнопок. */
+    fun checkDrawable(checked: Boolean, color: Int, size: Int): Drawable = object : Drawable() {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.8f
+            this.color = color
+        }
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            canvas.drawRoundRect(b.left + 1f, b.top + 1f, b.right - 1f, b.bottom - 1f, 4f, 4f, paint)
+            if (checked) {
+                val mark = Path().apply {
+                    moveTo(b.left + size * .24f, b.top + size * .52f)
+                    lineTo(b.left + size * .44f, b.top + size * .72f)
+                    lineTo(b.left + size * .78f, b.top + size * .30f)
+                }
+                canvas.drawPath(mark, paint)
+            }
+        }
+        override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+        override fun setColorFilter(filter: ColorFilter?) { paint.colorFilter = filter }
+        override fun getIntrinsicWidth(): Int = size
+        override fun getIntrinsicHeight(): Int = size
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }.apply { setBounds(0, 0, size, size) }
+
     fun brighter(color: Int, amount: Float = .14f): Int = mix(color, Color.WHITE, amount)
 
     fun mix(base: Int, tint: Int, amount: Float): Int {

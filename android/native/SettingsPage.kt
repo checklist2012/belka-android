@@ -210,17 +210,17 @@ import org.json.JSONObject
             limitRow(R.string.belka_adm_voicemsg, "voice_message_limit")
             limitRow(R.string.belka_adm_group, "group_limit")
             val weeklyRow = horizontal()
-            val weeklyBox = CheckBox(this)
+            val weeklyBox = belkaCheckBox("")
             weeklyRow.addView(weeklyBox)
             weeklyRow.addView(text(L10n.t(R.string.belka_adm_weekly), 14), LinearLayout.LayoutParams(0, -2, 1f))
             limitsCard.addView(weeklyRow)
             val autoRow = horizontal()
-            val autoBox = CheckBox(this)
+            val autoBox = belkaCheckBox("")
             autoRow.addView(autoBox)
             autoRow.addView(text(L10n.t(R.string.belka_adm_autoup), 14), LinearLayout.LayoutParams(0, -2, 1f))
             limitsCard.addView(autoRow)
             val webrtcRow = horizontal()
-            val webrtcBox = CheckBox(this)
+            val webrtcBox = belkaCheckBox("")
             webrtcRow.addView(webrtcBox)
             webrtcRow.addView(text(L10n.t(R.string.belka_adm_webrtc), 14), LinearLayout.LayoutParams(0, -2, 1f))
             limitsCard.addView(webrtcRow)
@@ -420,10 +420,8 @@ import org.json.JSONObject
 
     fun NativeActivity.soundToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit): View {
         val row = horizontal().apply { setPadding(0, dp(4), 0, dp(4)) }
-        val toggle = CheckBox(this).apply {
-            isChecked = checked
+        val toggle = belkaCheckBox("", checked) { value -> onChange(value) }.apply {
             contentDescription = label
-            setOnCheckedChangeListener { _, value -> onChange(value) }
         }
         row.addView(toggle)
         row.addView(text(label, 14), LinearLayout.LayoutParams(0, -2, 1f))
