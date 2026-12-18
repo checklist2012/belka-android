@@ -3483,8 +3483,7 @@ class NativeActivity : Activity() {
             isAllCaps = false
             stateListAnimator = null
             // Светлая нейтральная поверхность с лёгким акцентом — не серый «кирпич».
-            val fill = if (primary) BelkaStyle.mix(accent, BelkaStyle.ink, .12f)
-                       else BelkaStyle.mix(BelkaStyle.ink, accent, .10f)
+            val fill = accent
             val foreground = onColor(fill)
             val disabledFill = BelkaStyle.mix(fill, BelkaStyle.surface, .55f)
             setTextColor(ColorStateList(
