@@ -2636,8 +2636,9 @@ class NativeActivity : Activity() {
         speakerButton = button("") { calls?.toggleSpeaker() }
         val hangup = button("") { client.hangup() }
         callControl(hangup, BelkaIcon.HANG_UP, L10n.t(R.string.belka_str_237), danger = true)
+        bar.gravity = Gravity.CENTER_HORIZONTAL
         listOfNotNull(micButton, earsButton, cameraButton, screenButton, speakerButton, hangup).forEach {
-            bar.addView(it, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+            bar.addView(it, LinearLayout.LayoutParams(dp(52), dp(52)).apply { setMargins(dp(3), 0, dp(3), 0) })
         }
         content.addView(bar)
         frame(content)
@@ -3486,7 +3487,8 @@ class NativeActivity : Activity() {
             ))
             background = if (primary) touch(BelkaStyle.mix(accent, BelkaStyle.raised, .14f), BelkaStyle.RADIUS)
                 else touch(BelkaStyle.brighter(BelkaStyle.raised, .35f), BelkaStyle.RADIUS, BelkaStyle.outline)
-            icon?.let { setCompoundDrawablesRelative(it.drawable(foreground, dp(18)), null, null, null) }
+            includeFontPadding = false
+            icon?.let { setCompoundDrawablesRelativeWithIntrinsicBounds(it.drawable(foreground, dp(18)), null, null, null) }
             compoundDrawablePadding = dp(8)
             minimumHeight = 0
             minHeight = dp(48)
@@ -3555,7 +3557,8 @@ class NativeActivity : Activity() {
                 val ink = if (active) onColor(accent) else BelkaStyle.muted
                 background = touch(if (active) accent else Color.TRANSPARENT, BelkaStyle.RADIUS)
                 setTextColor(ink)
-                setCompoundDrawables(null, icon.drawable(ink, dp(20)), null, null)
+                includeFontPadding = false
+                setCompoundDrawablesWithIntrinsicBounds(null, icon.drawable(ink, dp(20)), null, null)
                 compoundDrawablePadding = dp(3)
                 textSize = 12f
                 setPadding(dp(2), dp(6), dp(2), dp(6))
@@ -3761,7 +3764,7 @@ class NativeActivity : Activity() {
             row.addView(View(context).apply {
                 foreground = BelkaIcon.NEXT.drawable(BelkaStyle.muted, dp(18))
                 foregroundGravity = Gravity.CENTER
-            }, LinearLayout.LayoutParams(dp(20), dp(28)))
+            }, LinearLayout.LayoutParams(dp(28), dp(28)))
             addView(row, LayoutParams(-1, -2))
         }
 
@@ -3822,12 +3825,14 @@ class NativeActivity : Activity() {
             foreground = BelkaIcon.PLAY.drawable(BelkaStyle.ink, dp(20))
             foregroundGravity = Gravity.CENTER
             setPadding(0, 0, 0, 0)
+            minimumWidth = 0; minWidth = 0
+            minimumHeight = dp(48); minHeight = dp(48)
         }
         private val voiceLabel = text("", 13, BelkaStyle.muted)
         private val voiceRow = horizontal().apply {
             visibility = View.GONE
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            addView(voicePlay, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(10) })
+            addView(voicePlay, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) })
             addView(voiceLabel)
         }
         private val reactionRow = horizontal().apply {
@@ -4152,9 +4157,12 @@ class NativeActivity : Activity() {
             )
             foreground = icon.drawable(ink, dp(24), crossed)
             foregroundGravity = Gravity.CENTER
-            minimumWidth = 0
-            minWidth = dp(52)
-            setPadding(dp(4), dp(4), dp(4), dp(4))
+            // Квадратный box: одинаковое расстояние от иконки до всех углов
+            // и в скруглённой, и в квадратной геометрии.
+            minimumWidth = 0; minWidth = 0
+            minimumHeight = 0; minHeight = 0
+            setPadding(0, 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
         }
     }
 

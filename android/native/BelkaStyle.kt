@@ -122,9 +122,9 @@ internal enum class BelkaIcon(vararg strokes: IntArray) {
             when (this@BelkaIcon) {
                 FRIENDS -> {
                     canvas.drawCircle(10f, 8f, 3f, paint)
-                    canvas.drawArc(3f, 13f, 17f, 24f, 180f, 180f, false, paint)
+                    canvas.drawArc(3f, 10f, 17f, 21f, 180f, 180f, false, paint)
                     canvas.drawArc(13f, 5f, 19f, 11f, -70f, 145f, false, paint)
-                    canvas.drawArc(14f, 13f, 22f, 24f, -85f, 85f, false, paint)
+                    canvas.drawArc(14f, 10f, 22f, 21f, -85f, 85f, false, paint)
                 }
                 SERVERS -> {
                     canvas.drawRoundRect(4f, 4f, 20f, 10f, 2f, 2f, paint)
@@ -149,7 +149,7 @@ internal enum class BelkaIcon(vararg strokes: IntArray) {
                     canvas.drawRoundRect(3f, 6f, 20f, 18f, 2f, 2f, paint)
                     canvas.drawCircle(12f, 12f, 3.2f, paint)
                 }
-                SCREEN -> canvas.drawRoundRect(3f, 4f, 21f, 16f, 2f, 2f, paint)
+                SCREEN -> canvas.drawRoundRect(3f, 6f, 21f, 18f, 2f, 2f, paint)
                 else -> Unit
             }
             if (crossed) canvas.drawLine(4f, 4f, 20f, 20f, paint)
