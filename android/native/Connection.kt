@@ -100,7 +100,9 @@ internal class Connection private constructor(
                 val builder = Request.Builder().url(baseUrl + path)
                 if (delete) builder.delete()
                 else if (data != null) builder.post(data.toString().toRequestBody("application/json".toMediaType()))
-                return client.newCall(builder.build()).execute().use { reply ->
+                val call = client.newCall(builder.build())
+                call.timeout().timeout(if (network == Network.YGG) 25_000 else 12_000, java.util.concurrent.TimeUnit.MILLISECONDS)
+                return call.execute().use { reply ->
                     val text = reply.body?.string().orEmpty()
                     if (!reply.isSuccessful) throw RequestFailure(reply.code, text.ifBlank { L10n.t(R.string.belka_fmt_001, reply.code) })
                     if (text.isBlank()) JSONObject.NULL else JSONTokener(text).nextValue()

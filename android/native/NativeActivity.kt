@@ -635,13 +635,22 @@ class NativeActivity : Activity() {
     }
 
     internal fun <T> request(block: (Connection) -> T, onError: (Exception) -> Unit = { toast(it.message) }, done: (T) -> Unit) {
-        val api = connection ?: return
+        val api = connection
+        if (api == null) {
+            runOnUiThread { onError(RequestFailure(0, L10n.t(R.string.belka_str_005))) }
+            return
+        }
         worker.execute {
+            // Раньше оба колбэка молча терялись, если во время запроса сеть
+            // переподключилась: флаг загрузки чата оставался true навсегда.
+            val lost = RequestFailure(0, L10n.t(R.string.belka_str_005))
             try {
                 val value = block(api)
-                runOnUiThread { if (connection === api && !isDestroyed) done(value) }
+                val active = connection === api && !isDestroyed
+                runOnUiThread { if (active) done(value) else onError(lost) }
             } catch (error: Exception) {
-                runOnUiThread { if (connection === api && !isDestroyed) onError(error) }
+                val active = connection === api && !isDestroyed
+                runOnUiThread { if (active) onError(error) else onError(lost) }
             }
         }
     }
@@ -2332,6 +2341,14 @@ class NativeActivity : Activity() {
             stopScreen()
         }
         when (type) {
+            "connection_lost" -> {
+                // Сбросим застрявшие флаги загрузки: иначе чат висит на точках.
+                refreshing = false
+                refreshAgain = false
+                loadingOlderMessages = false
+                stopChatDots()
+                if (page is Page.Chat) reloadChat()
+            }
             "connected", "message", "history_reset" -> {
                 val conversationId = data.optLong("conversation_id")
                 val here = (page as? Page.Chat)?.place?.id == conversationId
