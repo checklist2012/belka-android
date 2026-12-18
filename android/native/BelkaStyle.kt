@@ -29,18 +29,18 @@ internal object BelkaStyle {
 
     /** 12 фоновых палитр — по 4 в трёх рядах, как и на сайте. */
     internal val themes = listOf(
-        Theme(0xff110e0d.toInt(), 0xff1a1513.toInt(), 0xff241d1a.toInt(), 0xff392f2a.toInt(), 0xfff6efeb.toInt(), 0xffc2b1a7.toInt(), 0xffd9a679.toInt()),
-        Theme(0xff101214.toInt(), 0xff191c1f.toInt(), 0xff22262a.toInt(), 0xff363c42.toInt(), 0xfff0f2f4.toInt(), 0xffb6bcc4.toInt(), 0xffaab6c2.toInt()),
-        Theme(0xff0c1220.toInt(), 0xff131c2e.toInt(), 0xff1b2740.toInt(), 0xff2b3d5e.toInt(), 0xffeef3ff.toInt(), 0xffb2c0dc.toInt(), 0xff92a9d9.toInt()),
-        Theme(0xff171f1b.toInt(), 0xff1e2923.toInt(), 0xff27352d.toInt(), 0xff3a4a40.toInt(), 0xfff0f7f1.toInt(), 0xffb2c6b6.toInt(), 0xff9fc2a3.toInt()),
-        Theme(0xff160e17.toInt(), 0xff201722.toInt(), 0xff2b1f2e.toInt(), 0xff432f47.toInt(), 0xfff8f0fa.toInt(), 0xffcbb6d0.toInt(), 0xffc49bd1.toInt()),
-        Theme(0xff141414.toInt(), 0xff1c1c1c.toInt(), 0xff262626.toInt(), 0xff3a3a3a.toInt(), 0xfff5f5f5.toInt(), 0xffbdbdbd.toInt(), 0xffc2c2c2.toInt()),
-        Theme(0xff100f18.toInt(), 0xff181722.toInt(), 0xff222133.toInt(), 0xff36344d.toInt(), 0xfff2f0ff.toInt(), 0xffb9b4d6.toInt(), 0xffb3a7dc.toInt()),
-        Theme(0xff0e1414.toInt(), 0xff161f1f.toInt(), 0xff1f2c2c.toInt(), 0xff314545.toInt(), 0xffeefafa.toInt(), 0xffaecaca.toInt(), 0xff8fc4c4.toInt()),
-        Theme(0xff17100c.toInt(), 0xff201710.toInt(), 0xff2a2018.toInt(), 0xff443327.toInt(), 0xfffff3e9.toInt(), 0xffd3b9a6.toInt(), 0xffd7ae7e.toInt()),
-        Theme(0xff150d12.toInt(), 0xff1e131b.toInt(), 0xff291b25.toInt(), 0xff422b3b.toInt(), 0xfffdf0f8.toInt(), 0xffd1b2c6.toInt(), 0xffd3a0b6.toInt()),
-        Theme(0xff0d1318.toInt(), 0xff151f27.toInt(), 0xff1e2c37.toInt(), 0xff304656.toInt(), 0xffeef7ff.toInt(), 0xffacc4d6.toInt(), 0xff9cb9cf.toInt()),
-        Theme(0xff120f14.toInt(), 0xff1b1620.toInt(), 0xff251e2b.toInt(), 0xff3d3146.toInt(), 0xfff7f0fa.toInt(), 0xffc3b0ce.toInt(), 0xffbda9c9.toInt()),
+        Theme(0x161413.toInt(), 0x1e1b19.toInt(), 0x26221f.toInt(), 0x3b3531.toInt(), 0xf5f3f0.toInt(), 0xc9c3bb.toInt(), 0xe8ded2.toInt()),
+        Theme(0x141517.toInt(), 0x1c1d1f.toInt(), 0x242629.toInt(), 0x383b3f.toInt(), 0xf2f3f4.toInt(), 0xc3c6c9.toInt(), 0xe6e8ea.toInt()),
+        Theme(0x13161b.toInt(), 0x1b1f26.toInt(), 0x242a33.toInt(), 0x37434f.toInt(), 0xeef2f5.toInt(), 0xbcc8d1.toInt(), 0xdfe8ef.toInt()),
+        Theme(0x141715.toInt(), 0x1c201d.toInt(), 0x252a26.toInt(), 0x38423b.toInt(), 0xeef2ee.toInt(), 0xc0c9c1.toInt(), 0xe2eae1.toInt()),
+        Theme(0x17151a.toInt(), 0x1f1c23.toInt(), 0x28242e.toInt(), 0x403848.toInt(), 0xf3eef5.toInt(), 0xc8bfd0.toInt(), 0xe8e0ee.toInt()),
+        Theme(0x101010.toInt(), 0x181818.toInt(), 0x202020.toInt(), 0x343434.toInt(), 0xf5f5f5.toInt(), 0xc5c5c5.toInt(), 0xededed.toInt()),
+        Theme(0x15141a.toInt(), 0x1d1c23.toInt(), 0x26242e.toInt(), 0x3b3748.toInt(), 0xf1eef7.toInt(), 0xc3bdcf.toInt(), 0xe5e0ee.toInt()),
+        Theme(0x131718.toInt(), 0x1b2021.toInt(), 0x242a2b.toInt(), 0x374244.toInt(), 0xedf2f2.toInt(), 0xbdc8c9.toInt(), 0xdfe9e9.toInt()),
+        Theme(0x171511.toInt(), 0x1f1c17.toInt(), 0x28241e.toInt(), 0x423a30.toInt(), 0xf5f0e8.toInt(), 0xcfc5b6.toInt(), 0xece2d2.toInt()),
+        Theme(0x171416.toInt(), 0x1f1b1e.toInt(), 0x282329.toInt(), 0x423640.toInt(), 0xf5eef1.toInt(), 0xcfc0c7.toInt(), 0xecdfe4.toInt()),
+        Theme(0x131619.toInt(), 0x1b1f23.toInt(), 0x242a2f.toInt(), 0x37424a.toInt(), 0xeef2f5.toInt(), 0xbdc7cf.toInt(), 0xdfe8ee.toInt()),
+        Theme(0x151417.toInt(), 0x1d1c20.toInt(), 0x26242a.toInt(), 0x3b3740.toInt(), 0xf2eff4.toInt(), 0xc6c1cb.toInt(), 0xe6e1ea.toInt()),
     )
 
     internal fun themeAt(index: Int): Theme = themes.getOrNull(index) ?: themes[0]
@@ -72,7 +72,7 @@ internal object BelkaStyle {
 }
 
 internal enum class BelkaIcon(vararg strokes: IntArray) {
-    CHAT(intArrayOf(4, 5, 20, 5, 20, 16, 11, 16, 6, 20, 6, 16, 4, 16, 4, 5), intArrayOf(8, 10, 16, 10)),
+    CHAT(intArrayOf(4, 5, 20, 5, 20, 16, 15, 16, 12, 20, 9, 16, 4, 16, 4, 5), intArrayOf(8, 10, 16, 10)),
     FRIENDS,
     SERVERS,
     SETTINGS(intArrayOf(12, 3, 15, 5, 18, 5, 19, 8, 21, 12, 19, 15, 18, 19, 15, 19, 12, 21,
@@ -80,7 +80,7 @@ internal enum class BelkaIcon(vararg strokes: IntArray) {
     BACK(intArrayOf(15, 6, 9, 12, 15, 18)),
     NEXT(intArrayOf(9, 6, 15, 12, 9, 18)),
     ADD(intArrayOf(12, 5, 12, 19), intArrayOf(5, 12, 19, 12)),
-    PHONE(intArrayOf(5, 4, 9, 4, 10, 8, 8, 10, 10, 14, 14, 16, 16, 14, 20, 15, 20, 19, 17, 20, 12, 18, 7, 14, 4, 8, 5, 4)),
+    PHONE(intArrayOf(5, 5, 9, 5, 10, 9, 8, 11, 11, 14, 14, 12, 19, 15, 19, 19, 16, 20, 11, 18, 6, 14, 4, 9, 5, 5)),
     HANG_UP(intArrayOf(3, 11, 7, 8, 12, 7, 17, 8, 21, 11, 21, 16, 16, 16, 16, 12, 8, 12, 8, 16, 3, 16, 3, 11)),
     SEND(intArrayOf(3, 4, 21, 12, 3, 20, 6, 12, 3, 4), intArrayOf(6, 12, 13, 12)),
     MIC(intArrayOf(12, 18, 12, 21)),
@@ -89,12 +89,12 @@ internal enum class BelkaIcon(vararg strokes: IntArray) {
         intArrayOf(3, 15, 7, 15, 7, 20, 3, 20, 3, 15),
         intArrayOf(17, 15, 21, 15, 21, 20, 17, 20, 17, 15)),
     LOCK(intArrayOf(8, 8, 8, 10), intArrayOf(16, 8, 16, 10),
-        intArrayOf(15, 18, 15, 21, 18, 21)),
+        intArrayOf(12, 14, 12, 16)),
     VIDEO,
-    PAPERCLIP(intArrayOf(21, 12, 17, 16, 13, 20, 10, 21, 7, 19, 7, 16, 9, 13, 12, 10, 16, 6, 18, 4, 20, 5, 20, 7, 18, 10, 12, 16, 10, 17, 9, 17, 8, 15, 10, 13, 14, 9)),
+    PAPERCLIP(intArrayOf(16, 5, 8, 13, 7, 15, 8, 18, 11, 19, 15, 17, 18, 14, 19, 11, 18, 8, 15, 7, 12, 8, 11, 10, 11, 13, 14, 10)),
     SCREEN(intArrayOf(12, 16, 12, 20), intArrayOf(8, 20, 16, 20)),
-    HASH(intArrayOf(10, 4, 7, 20), intArrayOf(17, 4, 14, 20), intArrayOf(4, 9, 20, 9), intArrayOf(3, 15, 19, 15)),
-    PLAY(intArrayOf(8, 5, 8, 19, 19, 12, 8, 5)),
+    HASH(intArrayOf(10, 4, 8, 20), intArrayOf(14, 4, 16, 20), intArrayOf(3, 9, 21, 9), intArrayOf(3, 15, 21, 15)),
+    PLAY(intArrayOf(8, 5, 8, 19, 18, 12, 8, 5)),
     PAUSE(intArrayOf(9, 5, 9, 19), intArrayOf(15, 5, 15, 19)),
     CHECK(intArrayOf(5, 12, 10, 17, 19, 7));
 
@@ -109,7 +109,7 @@ internal enum class BelkaIcon(vararg strokes: IntArray) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color
             style = Paint.Style.STROKE
-            strokeWidth = 1.65f
+            strokeWidth = 1.8f
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
@@ -121,10 +121,10 @@ internal enum class BelkaIcon(vararg strokes: IntArray) {
             canvas.drawPath(lines, paint)
             when (this@BelkaIcon) {
                 FRIENDS -> {
-                    canvas.drawCircle(10f, 8f, 3f, paint)
-                    canvas.drawArc(3f, 10f, 17f, 21f, 180f, 180f, false, paint)
-                    canvas.drawArc(13f, 5f, 19f, 11f, -70f, 145f, false, paint)
-                    canvas.drawArc(14f, 10f, 22f, 21f, -85f, 85f, false, paint)
+                    canvas.drawCircle(9f, 8f, 3f, paint)
+                    canvas.drawArc(2.5f, 14f, 15.5f, 21f, 180f, 180f, false, paint)
+                    canvas.drawCircle(16f, 9f, 2.5f, paint)
+                    canvas.drawArc(12f, 13f, 21.5f, 20f, 180f, 180f, false, paint)
                 }
                 SERVERS -> {
                     canvas.drawRoundRect(4f, 4f, 20f, 10f, 2f, 2f, paint)
@@ -144,10 +144,11 @@ internal enum class BelkaIcon(vararg strokes: IntArray) {
                 LOCK -> {
                     canvas.drawRoundRect(6f, 10f, 18f, 20f, 2f, 2f, paint)
                     canvas.drawArc(8f, 4f, 16f, 13f, 180f, 180f, false, paint)
+                    canvas.drawCircle(12f, 14f, .6f, paint)
                 }
                 VIDEO -> {
-                    canvas.drawRoundRect(3f, 6f, 20f, 18f, 2f, 2f, paint)
-                    canvas.drawCircle(12f, 12f, 3.2f, paint)
+                    canvas.drawRoundRect(3f, 6f, 21f, 18f, 2f, 2f, paint)
+                    canvas.drawCircle(12f, 12f, 3f, paint)
                 }
                 SCREEN -> canvas.drawRoundRect(3f, 6f, 21f, 18f, 2f, 2f, paint)
                 else -> Unit

@@ -1030,7 +1030,7 @@ class NativeActivity : Activity() {
         val color = input(L10n.t(R.string.belka_str_135)).apply { setText(role?.optString("color") ?: ""); setSingleLine() }
         content.addView(color)
         val swatches = horizontal()
-        listOf("", "#99aab5", "#f0b232", "#e67e22", "#e74c3c", "#2ecc71", "#3498db", "#9b59b6", "#e91e63").forEach { hex ->
+        listOf("", "#A8A29E", "#f0b232", "#e67e22", "#e74c3c", "#2ecc71", "#3498db", "#9b59b6", "#e91e63").forEach { hex ->
             val dot = View(this).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
@@ -3444,10 +3444,8 @@ class NativeActivity : Activity() {
             text = value
             textSize = size.toFloat()
             setTextColor(ink)
-            if (bold) // Явно заданный Typeface.DEFAULT на Android 13 рвет callback-цепочку
-            // системного emoji-шрифта: часть эмодзи становится невидимой.
-            // null + стиль сохраняет стандартную цепочку шрифтов.
-            setTypeface(null, Typeface.BOLD)
+            // Единый системный шрифт (sans). null + NORMAL сохраняет emoji-цепочку.
+            if (bold) setTypeface(null, Typeface.NORMAL)
         }
 
     internal fun TextView.limitLine() {
@@ -3475,18 +3473,25 @@ class NativeActivity : Activity() {
             text = label
             textSize = 14f
             isAllCaps = false
-            // Явно заданный Typeface.DEFAULT на Android 13 рвет callback-цепочку
-            // системного emoji-шрифта: часть эмодзи становится невидимой.
-            // null + стиль сохраняет стандартную цепочку шрифтов.
-            setTypeface(null, Typeface.BOLD)
             stateListAnimator = null
-            val foreground = if (primary) onColor(accent) else BelkaStyle.ink
+            // Светлая нейтральная поверхность с лёгким акцентом — не серый «кирпич».
+            val fill = if (primary) BelkaStyle.mix(accent, BelkaStyle.ink, .12f)
+                       else BelkaStyle.mix(BelkaStyle.ink, accent, .10f)
+            val foreground = onColor(fill)
+            val disabledFill = BelkaStyle.mix(fill, BelkaStyle.surface, .55f)
             setTextColor(ColorStateList(
                 arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-                intArrayOf(BelkaStyle.mix(foreground, if (primary) accent else BelkaStyle.raised, .45f), foreground),
+                intArrayOf(BelkaStyle.mix(foreground, fill, .50f), foreground),
             ))
-            background = if (primary) touch(BelkaStyle.mix(accent, BelkaStyle.raised, .14f), BelkaStyle.RADIUS)
-                else touch(BelkaStyle.brighter(BelkaStyle.raised, .35f), BelkaStyle.RADIUS, BelkaStyle.outline)
+            val bg = shape(fill, corner(BelkaStyle.RADIUS), if (primary) 0 else BelkaStyle.outline)
+            bg.setColor(ColorStateList(
+                arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+                intArrayOf(disabledFill, fill),
+            ))
+            background = android.graphics.drawable.RippleDrawable(
+                ColorStateList.valueOf(0x1f000000), bg,
+                shape(Color.WHITE, corner(BelkaStyle.RADIUS)),
+            )
             includeFontPadding = false
             icon?.let { setCompoundDrawablesRelativeWithIntrinsicBounds(it.drawable(foreground, dp(18)), null, null, null) }
             compoundDrawablePadding = dp(8)
@@ -3577,7 +3582,7 @@ class NativeActivity : Activity() {
                 String(Character.toChars(it.codePointAt(0))).uppercase()
             }.orEmpty() else ""
         }
-        return text(mark, if (size >= 56) 24 else 19, bold = true).apply {
+        return text(mark, if (size >= 56) 24 else 20).apply {
             layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
             gravity = Gravity.CENTER
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -3785,10 +3790,10 @@ class NativeActivity : Activity() {
     internal inner class MessageBubble : FrameLayout(this@NativeActivity) {
         // Аватарка — отдельный микробаббл рядом с сообщением: справа у меня,
         // слева у собеседника. Время — внутри самого бабла, как в SMS.
-        private val authorAvatar = text("", 14, bold = true).apply {
+        private val authorAvatar = text("", 16).apply {
             gravity = Gravity.CENTER
-            background = shape(BelkaStyle.raised, 10, BelkaStyle.outline)
-            setPadding(dp(4), dp(2), dp(4), dp(2))
+            background = shape(BelkaStyle.raised, corner(BelkaStyle.RADIUS), BelkaStyle.outline)
+            setPadding(0, 0, 0, 0)
         }
         private val timeView = text("", 9, BelkaStyle.muted).apply {
             gravity = Gravity.END
@@ -3851,7 +3856,7 @@ class NativeActivity : Activity() {
 
         init {
             setPadding(0, dp(5), 0, dp(5))
-            bubble.addView(authorAvatar, 0, LinearLayout.LayoutParams(dp(26), dp(26)).apply {
+            bubble.addView(authorAvatar, 0, LinearLayout.LayoutParams(dp(36), dp(36)).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 marginEnd = dp(8)
             })
@@ -3874,7 +3879,7 @@ class NativeActivity : Activity() {
             bubble.gravity = edge or Gravity.CENTER_VERTICAL
             // Порядок: у своих — бабл слева, аватарка справа; у чужих — наоборот.
             bubble.removeAllViews()
-            val avatarParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply {
+            val avatarParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 if (item.own) marginStart = dp(8) + squareGap else marginEnd = dp(8) + squareGap
             }
