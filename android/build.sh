@@ -26,7 +26,7 @@ if [ ! -f "$cache/yggsocks.aar" ] || [ "$src/yggsocks/proxy.go" -nt "$cache/yggs
     (
         cd "$src/yggsocks"
         PATH="$work/bin:$PATH" gomobile bind -target android/arm64,android/arm,android/amd64 \
-            -androidapi 26 -ldflags '-s -w -trimpath -checklinkname=0' -o "$work/yggsocks.aar" .
+            -androidapi 26 -ldflags '-s -w -checklinkname=0' -o "$work/yggsocks.aar" .
     )
     cp "$work/yggsocks.aar" "$cache/yggsocks.aar"
 fi
