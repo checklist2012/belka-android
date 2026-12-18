@@ -46,7 +46,7 @@ for artifact in \
     com/squareup/okio/okio-jvm/3.6.0/okio-jvm-3.6.0; do
     jar_path="$k/${artifact##*/}.jar"
     if [ ! -s "$jar_path" ]; then
-        curl -fsSL "https://repo.maven.apache.org/maven2/$artifact.jar" -o "$work/dependency.jar"
+        curl -fsSL --retry 6 --retry-delay 10 --retry-all-errors "https://repo.maven.apache.org/maven2/$artifact.jar" -o "$work/dependency.jar"
         mv "$work/dependency.jar" "$jar_path"
     fi
 done
