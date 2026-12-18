@@ -670,7 +670,9 @@ internal class ScreenCapturer(
                         if (!loud && gateNow - lastLoudMs > 250 && gateNow - lastSentMs < 240) continue
                         lastSentMs = gateNow
                         val bytes = ByteArray(480 * 2)
-                        ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(samples)
+                        // Keepalive тишины: слабый шум микрофона давал «ц-ц-ц»
+                        // у получателей на границе пакетов.
+                        if (loud) ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(samples)
                         onAudioFrame(bytes)
                     }
                 } catch (_: Exception) {

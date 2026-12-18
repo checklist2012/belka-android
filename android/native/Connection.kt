@@ -67,6 +67,7 @@ internal class Connection private constructor(
     fun get(path: String): Any = request(path, null)
     fun post(path: String, data: JSONObject = JSONObject()): Any = request(path, data)
     fun delete(path: String): Any = request(path, null, delete = true)
+    fun delete(path: String, data: JSONObject): Any = request(path, data, delete = true)
     fun probe(): Boolean {
         return try {
             val call = client.newCall(Request.Builder().url(baseUrl + "/stats").build())
@@ -99,7 +100,9 @@ internal class Connection private constructor(
                 val builder = Request.Builder().url(baseUrl + path)
                 if (delete) builder.delete()
                 else if (data != null) builder.post(data.toString().toRequestBody("application/json".toMediaType()))
-                return client.newCall(builder.build()).execute().use { reply ->
+                val call = client.newCall(builder.build())
+                call.timeout().timeout(if (network == Network.YGG) 25_000 else 12_000, java.util.concurrent.TimeUnit.MILLISECONDS)
+                return call.execute().use { reply ->
                     val text = reply.body?.string().orEmpty()
                     if (!reply.isSuccessful) throw RequestFailure(reply.code, text.ifBlank { L10n.t(R.string.belka_fmt_001, reply.code) })
                     if (text.isBlank()) JSONObject.NULL else JSONTokener(text).nextValue()
