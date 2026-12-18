@@ -3894,8 +3894,7 @@ class NativeActivity : Activity() {
             val previous = if (position > 0) messageAdapter?.getItem(position - 1) else null
             // Стопка — любые подряд сообщения одного автора, без привязки к минуте.
             val grouped = previous != null && previous.userId == item.userId && item.userId > 0 &&
-                previous.id > 0 && item.id > 0 && item.replyToId == null &&
-                previous.replyToId == null
+                item.replyToId == null && previous.replyToId == null
             val showAuthor = !grouped && item.author.isNotBlank()
             authorAvatar.visibility = if (showAuthor) View.VISIBLE else View.INVISIBLE
             if (showAuthor) {
