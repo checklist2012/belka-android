@@ -625,7 +625,6 @@ class NativeActivity : Activity() {
                 enter.isEnabled = true
                 register.isEnabled = true
                 if ((error as? RequestFailure)?.status == 428) { totp.visibility = View.VISIBLE; totp.requestFocus() }
-                if (create && error.message?.contains(L10n.t(R.string.belka_str_068), true) == true) bootstrap.visibility = View.VISIBLE
                 status.setTextColor(BelkaStyle.danger)
                 status.text = error.message
             }, done = ::enter)
