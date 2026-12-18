@@ -501,4 +501,11 @@
     <string name="belka_str_tester_revoke">Remove tester badge</string>
     <string name="belka_str_tester_granted">Tester badge granted</string>
     <string name="belka_str_tester_removed">Tester badge removed</string>
+    <string name="belka_str_delete_account">Delete my account</string>
+    <string name="belka_str_delete_account_password">Account password</string>
+    <string name="belka_str_delete_account_totp">TOTP code</string>
+    <string name="belka_str_delete_account_q">Delete your account and all its data on the server? This cannot be undone.</string>
+    <string name="belka_str_delete_account_done">Account fully deleted</string>
+    <string name="belka_str_cancel_voice">Cancel voice message</string>
+    <string name="belka_str_cancel_voice_q">Remove this voice message for everyone?</string>
 </resources>

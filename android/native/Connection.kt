@@ -67,6 +67,7 @@ internal class Connection private constructor(
     fun get(path: String): Any = request(path, null)
     fun post(path: String, data: JSONObject = JSONObject()): Any = request(path, data)
     fun delete(path: String): Any = request(path, null, delete = true)
+    fun delete(path: String, data: JSONObject): Any = request(path, data, delete = true)
     fun probe(): Boolean {
         return try {
             val call = client.newCall(Request.Builder().url(baseUrl + "/stats").build())

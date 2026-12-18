@@ -501,4 +501,11 @@
     <string name="belka_str_tester_revoke">移除测试者徽章</string>
     <string name="belka_str_tester_granted">测试者徽章已授予</string>
     <string name="belka_str_tester_removed">测试者徽章已移除</string>
+    <string name="belka_str_delete_account">删除我的账号</string>
+    <string name="belka_str_delete_account_password">账号密码</string>
+    <string name="belka_str_delete_account_totp">TOTP 验证码</string>
+    <string name="belka_str_delete_account_q">删除账号及服务器上的所有数据？此操作无法撤销。</string>
+    <string name="belka_str_delete_account_done">账号已完全删除</string>
+    <string name="belka_str_cancel_voice">撤回语音消息</string>
+    <string name="belka_str_cancel_voice_q">对所有参与者删除这条语音消息？</string>
 </resources>

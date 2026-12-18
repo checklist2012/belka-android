@@ -501,4 +501,11 @@
     <string name="belka_str_tester_revoke">Снять значок тестера</string>
     <string name="belka_str_tester_granted">Значок тестера выдан</string>
     <string name="belka_str_tester_removed">Значок тестера снят</string>
+    <string name="belka_str_delete_account">Удалить мой аккаунт</string>
+    <string name="belka_str_delete_account_password">Пароль аккаунта</string>
+    <string name="belka_str_delete_account_totp">Код TOTP</string>
+    <string name="belka_str_delete_account_q">Удалить аккаунт и все его данные с сервера? Это нельзя отменить.</string>
+    <string name="belka_str_delete_account_done">Аккаунт полностью удалён</string>
+    <string name="belka_str_cancel_voice">Отозвать голосовое</string>
+    <string name="belka_str_cancel_voice_q">Удалить голосовое у всех участников?</string>
 </resources>

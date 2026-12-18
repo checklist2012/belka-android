@@ -1108,6 +1108,9 @@ class NativeActivity : Activity() {
     internal fun showProfile(profile: JSONObject, ctx: JSONObject?, serverId: Long?, online: Boolean?, relation: String?) {
         val me = identity ?: return
         val userId = profile.optLong("id")
+        // Номер для отображения: без дыр после удаления чужих аккаунтов.
+        // Внутренний id по-прежнему используется для API и E2E-ключей.
+        val accountNo = profile.optLong("account_no", userId)
         val username = profile.optString("username")
         val isSelf = userId == me.id
         val badges = profile.optString("badge").split('+').filter(String::isNotBlank)
@@ -1120,7 +1123,7 @@ class NativeActivity : Activity() {
             setPadding(dp(12), 0, 0, 0)
             addView(text(username, 19, roleColor ?: BelkaStyle.ink, bold = true).apply { limitLine() })
             val sub = buildString {
-                if (profile.has("id")) append('#').append(userId)
+                if (profile.has("id")) append('#').append(accountNo)
                 if (online != null) append(" · ").append(if (online) L10n.t(R.string.belka_str_091) else L10n.t(R.string.belka_str_092))
             }
             if (sub.isNotBlank()) addView(text(sub, 12, BelkaStyle.muted))
@@ -1745,6 +1748,9 @@ class NativeActivity : Activity() {
             if (manual) toast(L10n.t(R.string.belka_str_218))
             return
         }
+        // Ручная проверка должна работать каждый раз: флаг диалога от
+        // автоматической проверки при входе больше не блокирует её.
+        if (manual) updatePromptShown = false
         updateStatusView?.text = L10n.t(R.string.belka_str_219)
         request({
             (it.get("/updates/android") as? JSONObject) ?: error(L10n.t(R.string.belka_str_220))
@@ -1761,9 +1767,14 @@ class NativeActivity : Activity() {
             refreshUpdateViews()
             when {
                 !updateAvailable() -> if (manual) toast(L10n.t(R.string.belka_fmt_018, currentVersionName()))
+                manual -> {
+                    // «Проверить обновления» снова работает как автоапдейт:
+                    // нашлась новая версия на сервере — сразу качаем её.
+                    startUpdateFlow()
+                }
                 else -> {
                     val dismissed = prefs.getLong("updateDismissedCode", 0)
-                    if ((manual || dismissed < updateLatestCode) && !updatePromptShown) showUpdateDialog()
+                    if (dismissed < updateLatestCode && !updatePromptShown) showUpdateDialog()
                 }
             }
         }
@@ -3597,6 +3608,15 @@ class NativeActivity : Activity() {
                 }
                 if (item.id > 0 && (item.own || isAdmin)) {
                     actions += L10n.t(R.string.belka_str_215) to { confirmDeleteMessage(item) }
+                }
+                // Отправитель может отозвать голосовое: сервер удалит и файл,
+                // и строку голосового, и само сообщение.
+                if (item.own) parseVoiceMarker(item.body)?.let { (voiceId, _) ->
+                    actions += L10n.t(R.string.belka_str_cancel_voice) to {
+                        confirmDialog(L10n.t(R.string.belka_str_cancel_voice), L10n.t(R.string.belka_str_cancel_voice_q)) {
+                            request({ it.delete("/voice-messages/$voiceId") }) { reloadChat() }
+                        }
+                    }
                 }
                 if (actions.isNotEmpty()) {
                     AlertDialog.Builder(this@NativeActivity)

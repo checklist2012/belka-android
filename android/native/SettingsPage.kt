@@ -350,6 +350,36 @@ import org.json.JSONObject
             L10n.t(R.string.belka_str_logout_hint),
             12, BelkaStyle.muted,
         ))
+        // Полное удаление собственного аккаунта — сервер стирает сообщения,
+        // голоса, реакции, друзей, серверы владельца и все живые сессии.
+        fullWidth(groups, button(L10n.t(R.string.belka_str_delete_account)) {
+            prompt(L10n.t(R.string.belka_str_delete_account_password)) { password ->
+                confirmDialog(L10n.t(R.string.belka_str_delete_account), L10n.t(R.string.belka_str_delete_account_q)) {
+                    fun sendDelete(totp: String? = null) {
+                        request({ api ->
+                            val body = obj("password" to password)
+                            totp?.let { body.put("totp_code", it) }
+                            api.delete("/me", body)
+                        }, onError = { error ->
+                            val message = error.message.orEmpty()
+                            if (message.contains("TOTP", ignoreCase = true)) {
+                                prompt(L10n.t(R.string.belka_str_delete_account_totp)) { code -> sendDelete(code) }
+                            } else toast(message)
+                        }) {
+                            toast(L10n.t(R.string.belka_str_delete_account_done))
+                            calls?.hangup()
+                            val api = connection
+                            if (api != null) {
+                                SavedSession(this, api.network, api.baseUrl).clear()
+                                try { api.post("/logout") } finally { api.clearCookies() }
+                            }
+                            connectTransport(network)
+                        }
+                    }
+                    sendDelete()
+                }
+            }
+        }.apply { setTextColor(BelkaStyle.danger) })
         val menu = navigation(L10n.t(R.string.belka_str_259))
         content.addView(menu)
         settingsScroll = scroll

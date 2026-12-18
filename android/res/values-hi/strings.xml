@@ -501,4 +501,11 @@
     <string name="belka_str_tester_revoke">परीक्षक बैज हटाएँ</string>
     <string name="belka_str_tester_granted">परीक्षक बैज दिया गया</string>
     <string name="belka_str_tester_removed">परीक्षक बैज हटाया गया</string>
+    <string name="belka_str_delete_account">मेरा खाता हटाएँ</string>
+    <string name="belka_str_delete_account_password">खाते का पासवर्ड</string>
+    <string name="belka_str_delete_account_totp">TOTP कोड</string>
+    <string name="belka_str_delete_account_q">खाता और सर्वर पर उसका सभी डेटा हटाएँ? इसे वापस नहीं लिया जा सकता।</string>
+    <string name="belka_str_delete_account_done">खाता पूरी तरह हटाया गया</string>
+    <string name="belka_str_cancel_voice">वॉइस मैसेज वापस लें</string>
+    <string name="belka_str_cancel_voice_q">यह वॉइस मैसेज सभी के लिए हटाएँ?</string>
 </resources>

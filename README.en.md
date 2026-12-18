@@ -28,6 +28,13 @@ the server runs on your hardware (a VPS or a home router), and the Android
 client is a native app without WebView that handles both the regular internet
 (Clearnet) and the closed Yggdrasil network out of the box.
 
+## What's new in 2.43
+
+- **Gap-free account numbers**: when an account is deleted, later public numbers shift down (11 becomes 10). The internal id stays unchanged, so old messages, keys and sessions keep working.
+- **Real full delete**: the server now removes reactions, invites, blocks, voice files and live tokens. Self-delete with password/TOTP is available in Android and on the web.
+- **Voice recall**: the sender can delete their voice message for everyone from the context menu; the server removes both the file and the message row.
+- **Update check**: the Android button downloads the APK hosted by the server (data dir or USB flash) again; the update dialog is no longer suppressed after an automatic check.
+- **Patch notes**: admins can delete "What's new" entries.
 ## What's new in 2.42
 
 - **Message stacks**: messages from the same author within one minute are grouped — the nickname, time and date are shown once per stack instead of above every bubble.
