@@ -1267,7 +1267,8 @@ class NativeActivity : Activity() {
             }
             profileField(content, L10n.t(R.string.belka_str_167), common)
             profileField(content, L10n.t(R.string.belka_str_168), createdText)
-            profile.optString("badge_url").takeIf { it.startsWith("http") }?.let { url ->
+            // Кнопка ссылки артиста показывается только при статусе artist.
+            if ("artist" in badges) profile.optString("badge_url").takeIf { it.startsWith("http") }?.let { url ->
                 fullWidth(content, button(L10n.t(R.string.belka_str_169)) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } })
             }
             fullWidth(content, button(L10n.t(R.string.belka_str_170), primary = true) { dialog?.dismiss(); startDm(username) })
