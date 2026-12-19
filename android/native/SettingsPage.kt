@@ -297,10 +297,11 @@ import org.json.JSONObject
                 }
             }
         }
+        val currentNetwork = connection?.network ?: network
         val connectionCard = settingsCard(groups, L10n.t(R.string.belka_str_032))
-        connectionCard.addView(text(L10n.t(R.string.belka_fmt_027, network.label) + chosenInstanceName.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty(), 17, bold = true))
+        connectionCard.addView(text(L10n.t(R.string.belka_fmt_027, currentNetwork.label) + chosenInstanceName.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty(), 17, bold = true))
         connectionCard.addView(text(
-            if (network == Network.YGG)
+            if (currentNetwork == Network.YGG)
                 L10n.t(R.string.belka_str_274)
             else
                 L10n.t(R.string.belka_str_275),
@@ -308,7 +309,7 @@ import org.json.JSONObject
         ))
         fullWidth(connectionCard, button(L10n.t(R.string.belka_fmt_028, otherNetwork().label), action = ::switchNetwork))
         fullWidth(connectionCard, button(L10n.t(R.string.belka_str_pick_instance), icon = BelkaIcon.SETTINGS) {
-            connectTransport(network)
+            connectTransport(currentNetwork)
         })
         connectionCard.addView(text(
             L10n.t(R.string.belka_str_276),
@@ -377,7 +378,7 @@ import org.json.JSONObject
                 SavedSession(this, api.network, api.baseUrl).clear()
                 try { api.post("/logout") } finally { api.clearCookies() }
             }, onError = { connectTransport(network) }) { connectTransport(network) }
-        }.apply { setTextColor(BelkaStyle.danger) })
+        }.apply { styleDangerButton(this) })
         groups.addView(text(
             L10n.t(R.string.belka_str_logout_hint),
             12, BelkaStyle.muted,
@@ -411,7 +412,7 @@ import org.json.JSONObject
                     sendDelete()
                 }
             }
-        }.apply { setTextColor(BelkaStyle.danger) })
+        }.apply { styleDangerButton(this) })
         val menu = navigation(L10n.t(R.string.belka_str_259))
         content.addView(menu)
         settingsScroll = scroll

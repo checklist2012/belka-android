@@ -96,6 +96,7 @@ class NativeActivity : Activity() {
     internal var ringtone: android.media.MediaPlayer? = null
     internal var notifPlayer: android.media.MediaPlayer? = null
     internal var rtcConfig: JSONObject = JSONObject()
+    internal var rtcStateOk: Boolean? = null
     internal var yggWatchdogStarted = false
     internal var yggWatchdogAttempt = 0
     internal var voiceRecorder: MediaRecorder? = null
@@ -238,6 +239,7 @@ class NativeActivity : Activity() {
         // и состояние интерфейса — без переподключения к Ygg и без списка инстансов.
         (lastNonConfigurationInstance as? Retained)?.let { state ->
             connection = state.connection
+            network = connection?.network ?: Network.CLEAR
             identity = state.identity
             calls = state.calls
             page = state.page
@@ -596,7 +598,7 @@ class NativeActivity : Activity() {
         val totp = input(L10n.t(R.string.belka_str_061), InputType.TYPE_CLASS_NUMBER).apply { visibility = View.GONE }
         val status = text("", 14, BelkaStyle.danger).apply { visibility = View.GONE }
         brand(content, "Belka", L10n.t(R.string.belka_str_063))
-        content.addView(sectionLabel(L10n.t(R.string.belka_fmt_006, network.label) + chosenInstanceName.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty()))
+        content.addView(sectionLabel(L10n.t(R.string.belka_fmt_006, (connection?.network ?: network).label) + chosenInstanceName.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty()))
         name.setAutofillHints(View.AUTOFILL_HINT_USERNAME)
         password.setAutofillHints(View.AUTOFILL_HINT_PASSWORD)
         listOf(name, password, totp).forEach(content::addView)
@@ -903,7 +905,7 @@ class NativeActivity : Activity() {
                             toast(L10n.t(R.string.belka_str_113)); show(Page.Directory(L10n.t(R.string.belka_str_094)))
                         }
                     }
-                }.apply { setTextColor(BelkaStyle.danger) })
+                }.apply { styleDangerButton(this) })
             }
 
             rows(list, channels.map {
@@ -1054,7 +1056,7 @@ class NativeActivity : Activity() {
                     toast(L10n.t(R.string.belka_str_142)); done()
                 }
             }
-        }.apply { setTextColor(BelkaStyle.danger) })
+        }.apply { styleDangerButton(this) })
 
         val dialog = alertBuilder()
             .setTitle(role?.let { L10n.t(R.string.belka_fmt_012, it.optString("name")) } ?: L10n.t(R.string.belka_str_131))
@@ -1302,7 +1304,7 @@ class NativeActivity : Activity() {
                         }
                     }
                 }
-            }.apply { setTextColor(BelkaStyle.danger) })
+            }.apply { styleDangerButton(this) })
 
             if (serverId != null && ctx != null) {
                 val perms = ctx.optJSONObject("perms") ?: JSONObject()
@@ -1333,7 +1335,7 @@ class NativeActivity : Activity() {
                                     toast(L10n.t(R.string.belka_str_180)); refresh()
                                 }
                             }.setNegativeButton(L10n.t(R.string.belka_str_051), null).showThemed()
-                    }.apply { if (danger) setTextColor(BelkaStyle.danger) })
+                    }.apply { if (danger) styleDangerButton(this) })
                 }
                 if (targetRoleText == "banned" && perms.optBoolean("ban") && canTouch) {
                     moderate("unban", L10n.t(R.string.belka_str_181), false)
@@ -1349,19 +1351,19 @@ class NativeActivity : Activity() {
                     confirmDialog(L10n.t(R.string.belka_str_186), L10n.t(R.string.belka_fmt_047, username)) {
                         request({ it.post("/admin/users/$userId/badge", obj("kind" to "artist")) }) { toast(L10n.t(R.string.belka_str_187)); refresh() }
                     }
-                }.apply { setTextColor(BelkaStyle.danger) })
+                }.apply { styleDangerButton(this) })
                 if ("sponsor" in badges) fullWidth(content, button(L10n.t(R.string.belka_str_188)) {
                     confirmDialog(L10n.t(R.string.belka_str_189), L10n.t(R.string.belka_fmt_048, username)) {
                         request({ it.post("/admin/users/$userId/badge", obj("kind" to "sponsor")) }) { toast(L10n.t(R.string.belka_str_187)); refresh() }
                     }
-                }.apply { setTextColor(BelkaStyle.danger) })
+                }.apply { styleDangerButton(this) })
                 if ("tester" in badges) fullWidth(content, button(L10n.t(R.string.belka_str_tester_revoke)) {
                     confirmDialog(L10n.t(R.string.belka_str_tester_revoke), L10n.t(R.string.belka_fmt_048, username)) {
                         request({ it.post("/admin/users/$userId/badge", obj("kind" to "tester")) }) {
                             toast(L10n.t(R.string.belka_str_tester_removed)); refresh()
                         }
                     }
-                }.apply { setTextColor(BelkaStyle.danger) })
+                }.apply { styleDangerButton(this) })
                 else fullWidth(content, button(L10n.t(R.string.belka_str_tester_grant)) {
                     request({ it.post("/admin/users/$userId/badge/grant", obj("kind" to "tester")) }) {
                         toast(L10n.t(R.string.belka_str_tester_granted)); refresh()
@@ -1386,7 +1388,7 @@ class NativeActivity : Activity() {
                             }
                         }
                     }
-                }.apply { setTextColor(BelkaStyle.danger) })
+                }.apply { styleDangerButton(this) })
             }
         }
 
@@ -2453,6 +2455,10 @@ class NativeActivity : Activity() {
                     }
                 }
             }
+            "rtc_state" -> {
+                rtcStateOk = data.optBoolean("ok")
+                refreshCallControls()
+            }
             "presence" -> {
                 mainHandler.removeCallbacks(presenceRefresh)
                 mainHandler.postDelayed(presenceRefresh, 500)
@@ -2908,7 +2914,13 @@ class NativeActivity : Activity() {
             )
         }
         callLabel?.apply {
-            text = if (client.connected) L10n.t(R.string.belka_str_257) else L10n.t(R.string.belka_str_258)
+            val base = if (client.connected) L10n.t(R.string.belka_str_257) else L10n.t(R.string.belka_str_258)
+            val transport = when (rtcStateOk) {
+                true -> " · " + L10n.t(R.string.belka_str_rtc_active)
+                false -> " · " + L10n.t(R.string.belka_str_rtc_relay)
+                null -> ""
+            }
+            text = base + transport
             setTextColor(if (client.connected) BelkaStyle.online else BelkaStyle.muted)
         }
     }
@@ -3250,7 +3262,7 @@ class NativeActivity : Activity() {
         }
         alertBuilder().setTitle(L10n.t(R.string.belka_fmt_030, target.label))
             .setMessage(
-                L10n.t(R.string.belka_fmt_031, network.label, target.label) +
+                L10n.t(R.string.belka_fmt_031, (connection?.network ?: network).label, target.label) +
                     L10n.t(R.string.belka_str_353) +
                     L10n.t(R.string.belka_str_354) +
                     L10n.t(R.string.belka_str_355),
@@ -3259,7 +3271,7 @@ class NativeActivity : Activity() {
                 calls?.hangup()
                 connectTransport(target)
             }
-            .setNegativeButton(L10n.t(R.string.belka_fmt_033, network.label), null).showThemed()
+            .setNegativeButton(L10n.t(R.string.belka_fmt_033, (connection?.network ?: network).label), null).showThemed()
     }
 
     internal fun switchNetwork() = switchNetworkTo(otherNetwork())
@@ -3500,6 +3512,15 @@ class NativeActivity : Activity() {
             // Единый системный шрифт (sans). null + NORMAL сохраняет emoji-цепочку.
         }
 
+    /** Важные красные кнопки: тёмный фон и белый текст — читаемо в любой теме. */
+    internal fun styleDangerButton(view: android.widget.Button) {
+        view.background = shape(
+            BelkaStyle.dangerSurface, BelkaStyle.RADIUS,
+            BelkaStyle.mix(BelkaStyle.danger, BelkaStyle.outline, .5f),
+        )
+        view.setTextColor(android.graphics.Color.WHITE)
+    }
+
     internal fun belkaCheckBox(label: String, checked: Boolean = false, onChange: ((Boolean) -> Unit)? = null): CheckBox = CheckBox(this).apply {
         text = label
         setTextColor(BelkaStyle.ink)
@@ -3671,7 +3692,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    internal fun networkChip() = text(network.label, 12, BelkaStyle.ink, bold = true).apply {
+    internal fun networkChip() = text((connection?.network ?: network).label, 12, BelkaStyle.ink, bold = true).apply {
         background = shape(BelkaStyle.raised, BelkaStyle.RADIUS, BelkaStyle.outline)
         setPadding(dp(9), dp(5), dp(9), dp(5))
     }
@@ -4250,7 +4271,12 @@ class NativeActivity : Activity() {
             minimumWidth = 0; minWidth = 0
             minimumHeight = 0; minHeight = 0
             setPadding(0, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
+            // Не перезаписываем отступы, заданные при создании дока:
+            // иначе только «труба» сохраняла зазор, остальные кнопки липли.
+            val lp = layoutParams as? LinearLayout.LayoutParams
+            if (lp == null || lp.width != dp(52) || lp.height != dp(52)) {
+                layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)).apply { setMargins(dp(6), 0, dp(6), 0) }
+            }
         }
     }
 
