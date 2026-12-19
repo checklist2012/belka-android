@@ -211,6 +211,12 @@
     <string name="belka_str_join_server">सर्वर में शामिल हों</string>
     <string name="belka_fmt_room_invite">%1$s ने आपको %2$s में आमंत्रित किया</string>
     <string name="belka_str_room_invite_received">आपको समूह में आमंत्रित किया गया है</string>
+    <string name="belka_str_call_invites">कॉल आमंत्रण</string>
+    <string name="belka_fmt_call_invite">%1$s ने %3$s के वॉइस चैनल #%2$s में कॉल के लिए आमंत्रित किया</string>
+    <string name="belka_str_call_invite_received">कॉल आमंत्रण मिला</string>
+    <string name="belka_str_call_invite_accepted">कॉल आमंत्रण स्वीकार गया</string>
+    <string name="belka_str_call_invite_declined">कॉल आमंत्रण अस्वीकार गया</string>
+    <string name="belka_str_call_invite_sent">कॉल आमंत्रण भेजा गया</string>
     <string name="belka_str_room_invites">समूह आमंत्रण</string>
     <string name="belka_str_main_instance">Belka (मुख्य)</string>
     <string name="belka_str_reply">जवाब दें</string>
@@ -421,7 +427,7 @@
     <string name="belka_fmt_049">%1$s अब प्रशासक है</string>
     <string name="belka_fmt_050">पुष्टि के लिए %1$s उपनाम लिखें</string>
     <string name="belka_fmt_051">%1$s स्थायी रूप से हटा दिया जाएगा।</string>
-    <string name="belka_fmt_052">%1$s समूह में शामिल हुआ</string>
+    <string name="belka_fmt_052">समूह में आमंत्रण भेजा गया!</string>
     <string name="belka_fmt_053">वर्तमान: %1$s। सर्वर से मिलाने के लिए «अपडेट जाँचें» दबाएँ।</string>
     <string name="belka_fmt_054">नया संस्करण उपलब्ध है: %1$s (%2$s)। आपके पास %3$s है।</string>
     <string name="belka_fmt_055">आप नवीनतम संस्करण पर हैं: %1$s।</string>

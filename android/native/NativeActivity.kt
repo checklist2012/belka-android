@@ -757,6 +757,7 @@ class NativeActivity : Activity() {
             L10n.t(R.string.belka_str_040) -> {
                 tools.addView(button(L10n.t(R.string.belka_str_071), icon = BelkaIcon.ADD) { prompt(L10n.t(R.string.belka_str_072), ::startDm) })
                 roomInvitesWidget(tools)
+                callInvitesWidget(tools)
                 tools.addView(button(L10n.t(R.string.belka_str_073), icon = BelkaIcon.FRIENDS) {
                     prompt(L10n.t(R.string.belka_str_074)) { name ->
                         request({ it.post("/rooms", obj("name" to name)) as JSONObject }) { room ->
@@ -1525,6 +1526,55 @@ class NativeActivity : Activity() {
         }
     }
 
+    internal fun callInvitesWidget(parent: LinearLayout) {
+        val widget = requestWidget(parent, L10n.t(R.string.belka_str_call_invites))
+        request({ (it.get("/call-invites") as JSONArray).objects() }) { invites ->
+            if (invites.isEmpty()) {
+                parent.removeView(widget)
+                return@request
+            }
+            invites.forEach { invite ->
+                val card = vertical().apply {
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    background = shape(BelkaStyle.raised, BelkaStyle.RADIUS, BelkaStyle.outline)
+                    addView(text(
+                        L10n.t(R.string.belka_fmt_call_invite, invite.optString("inviter_name"),
+                            invite.optString("channel_name"), invite.optString("server_name")),
+                        14, bold = true,
+                    ))
+                    val actions = horizontal().apply { setPadding(0, dp(6), 0, 0) }
+                    fun resolve(accept: Boolean) {
+                        val suffix = if (accept) "accept" else "decline"
+                        val id = invite.getLong("id")
+                        request({ it.post("/call-invites/$id/$suffix") }) { reply ->
+                            widget.removeView(this)
+                            removeEmptyRequestWidget(parent, widget)
+                            if (!accept || reply !is JSONObject) return@request
+                            // Принятие: сразу в сервер и голосовой канал звонка.
+                            val place = VoicePlace(
+                                reply.optLong("voice_conversation_id"),
+                                reply.optString("channel_name"),
+                                "voice",
+                                reply.optLong("server_id"),
+                            )
+                            calls?.join(place, hasMic())
+                            if (calls?.place?.id == place.id) {
+                                show(Page.Call, true)
+                                if (!hasMic()) askMic()
+                            }
+                        }
+                    }
+                    actions.addView(button(L10n.t(R.string.belka_str_200)) { resolve(true) },
+                        LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
+                    actions.addView(button(L10n.t(R.string.belka_str_201)) { resolve(false) },
+                        LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
+                    addView(actions)
+                }
+                widget.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+            }
+        }
+    }
+
     internal fun chat(active: Page.Chat) {
         val content = vertical()
         val top = header(content, active.place.name, true, L10n.t(R.string.belka_str_202))
@@ -1555,11 +1605,11 @@ class NativeActivity : Activity() {
                         if (which == 0) friendPicker(L10n.t(R.string.belka_str_203)) { friend ->
                             val name = friend.optString("username")
                             request({ it.post("/rooms/$room/members", obj("username" to name)) }) {
-                                toast(L10n.t(R.string.belka_fmt_052, friend.optString("display_name").ifBlank { name }))
+                                toast(L10n.t(R.string.belka_fmt_052))
                             }
                         } else prompt(L10n.t(R.string.belka_str_204)) { username ->
                             request({ it.post("/rooms/$room/members", obj("username" to username)) }) {
-                                toast(L10n.t(R.string.belka_fmt_052, username))
+                                toast(L10n.t(R.string.belka_fmt_052))
                             }
                         }
                     }.showThemed()
@@ -2404,6 +2454,12 @@ class NativeActivity : Activity() {
                 playNotif()
                 toast(L10n.t(R.string.belka_str_room_invite_received))
             }
+            "call_invite" -> {
+                playNotif()
+                toast(L10n.t(R.string.belka_str_call_invite_received))
+            }
+            "call_invite_accepted" -> toast(L10n.t(R.string.belka_str_call_invite_accepted))
+            "call_declined" -> toast(L10n.t(R.string.belka_str_call_invite_declined))
             "audio_error" -> toast(L10n.t(R.string.belka_str_235))
             "nickname_changed" -> {
                 // Новый ник прилетает всем участникам без перезагрузки.
@@ -2615,7 +2671,7 @@ class NativeActivity : Activity() {
         callControl(hangup, BelkaIcon.HANG_UP, L10n.t(R.string.belka_str_237), danger = true)
         bar.gravity = Gravity.CENTER_HORIZONTAL
         listOfNotNull(micButton, earsButton, cameraButton, screenButton, speakerButton, hangup).forEach {
-            bar.addView(it, LinearLayout.LayoutParams(dp(52), dp(52)).apply { setMargins(dp(3), 0, dp(3), 0) })
+            bar.addView(it, LinearLayout.LayoutParams(dp(52), dp(52)).apply { setMargins(dp(6), 0, dp(6), 0) })
         }
         content.addView(bar)
         frame(content)
@@ -2657,8 +2713,21 @@ class NativeActivity : Activity() {
         // Уже участвующих в звонке не показываем: сервер всё равно отклонит,
         // а старый клиент из-за call_error выходил из своего же звонка.
         val inCall = client.members.map { it.optLong("user_id") }.toSet() + listOfNotNull(identity?.id)
+        val place = client.place
         friendPicker(L10n.t(R.string.belka_str_call_add_friend), inCall) { friend ->
-            client.addFriendToCall(friend.optString("username"))
+            // У серверного голосового канала нет обычной переписки для call_add:
+            // шлём отдельное приглашение, приняв которое человек зайдёт и
+            // на сервер, и в этот же канал.
+            if (place?.server != null) {
+                request({
+                    it.post("/call-invites", obj(
+                        "voice_conversation_id" to place.id,
+                        "to_user" to friend.getLong("id"),
+                    )); Unit
+                }) { toast(L10n.t(R.string.belka_str_call_invite_sent)) }
+            } else {
+                client.addFriendToCall(friend.optString("username"))
+            }
         }
     }
 

@@ -211,6 +211,12 @@
     <string name="belka_str_join_server">Join server</string>
     <string name="belka_fmt_room_invite">%1$s invited you to %2$s</string>
     <string name="belka_str_room_invite_received">You have a group invitation</string>
+    <string name="belka_str_call_invites">Call invitations</string>
+    <string name="belka_fmt_call_invite">%1$s invites you to a call in #%2$s on %3$s</string>
+    <string name="belka_str_call_invite_received">You have a call invitation</string>
+    <string name="belka_str_call_invite_accepted">Call invitation accepted</string>
+    <string name="belka_str_call_invite_declined">Call invitation declined</string>
+    <string name="belka_str_call_invite_sent">Call invitation sent</string>
     <string name="belka_str_room_invites">Group invitations</string>
     <string name="belka_str_main_instance">Belka (main)</string>
     <string name="belka_str_reply">Reply</string>
@@ -421,7 +427,7 @@
     <string name="belka_fmt_049">%1$s is now an administrator</string>
     <string name="belka_fmt_050">Type the nickname %1$s to confirm</string>
     <string name="belka_fmt_051">%1$s will be permanently deleted.</string>
-    <string name="belka_fmt_052">%1$s joined the group</string>
+    <string name="belka_fmt_052">Invitation sent to the group!</string>
     <string name="belka_fmt_053">Current: %1$s. Tap \"Check for updates\" to compare with the server.</string>
     <string name="belka_fmt_054">New version available: %1$s (%2$s). You have %3$s.</string>
     <string name="belka_fmt_055">You\'re on the latest version: %1$s.</string>

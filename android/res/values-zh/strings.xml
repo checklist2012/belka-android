@@ -211,6 +211,12 @@
     <string name="belka_str_join_server">加入服务器</string>
     <string name="belka_fmt_room_invite">%1$s 邀请你加入 %2$s</string>
     <string name="belka_str_room_invite_received">你收到了一条群组邀请</string>
+    <string name="belka_str_call_invites">通话邀请</string>
+    <string name="belka_fmt_call_invite">%1$s 邀请你加入 %3$s 的语音频道 #%2$s</string>
+    <string name="belka_str_call_invite_received">收到通话邀请</string>
+    <string name="belka_str_call_invite_accepted">通话邀请已接受</string>
+    <string name="belka_str_call_invite_declined">通话邀请已拒绝</string>
+    <string name="belka_str_call_invite_sent">通话邀请已发送</string>
     <string name="belka_str_room_invites">群组邀请</string>
     <string name="belka_str_main_instance">Belka（主站）</string>
     <string name="belka_str_reply">回复</string>
@@ -421,7 +427,7 @@
     <string name="belka_fmt_049">%1$s 现在是管理员</string>
     <string name="belka_fmt_050">请输入昵称 %1$s 以确认</string>
     <string name="belka_fmt_051">%1$s 将被永久删除。</string>
-    <string name="belka_fmt_052">%1$s 加入了群组</string>
+    <string name="belka_fmt_052">已发送加入群组的邀请！</string>
     <string name="belka_fmt_053">当前：%1$s。点击「检查更新」与服务器核对。</string>
     <string name="belka_fmt_054">有新版本：%1$s (%2$s)。您现在是 %3$s。</string>
     <string name="belka_fmt_055">您已是最新版本：%1$s。</string>

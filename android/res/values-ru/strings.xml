@@ -211,6 +211,12 @@
     <string name="belka_str_join_server">Вступить на сервер</string>
     <string name="belka_fmt_room_invite">%1$s приглашает вас в группу «%2$s»</string>
     <string name="belka_str_room_invite_received">Вас пригласили в группу. Откройте заявки, чтобы принять или отклонить приглашение.</string>
+    <string name="belka_str_call_invites">Приглашения в звонк</string>
+    <string name="belka_fmt_call_invite">%1$s зовёт в звонок #%2$s на сервере %3$s</string>
+    <string name="belka_str_call_invite_received">Приглашение в звонок на сервере</string>
+    <string name="belka_str_call_invite_accepted">Приглашение в звонок принято</string>
+    <string name="belka_str_call_invite_declined">Приглашение в звонок отклонено</string>
+    <string name="belka_str_call_invite_sent">Приглашение в звонок отправлено</string>
     <string name="belka_str_room_invites">Приглашения в группы</string>
     <string name="belka_str_main_instance">Belka (основная)</string>
     <string name="belka_str_reply">Ответить</string>
@@ -421,7 +427,7 @@
     <string name="belka_fmt_049">%1$s теперь администратор</string>
     <string name="belka_fmt_050">Введи никнейм %1$s для подтверждения</string>
     <string name="belka_fmt_051">%1$s будет удалён безвозвратно.</string>
-    <string name="belka_fmt_052">%1$s добавлен(а) в группу</string>
+    <string name="belka_fmt_052">Отправлено приглашение в группу!</string>
     <string name="belka_fmt_053">Сейчас: %1$s. Нажми «Проверить обновления», чтобы свериться с сервером.</string>
     <string name="belka_fmt_054">Доступна новая версия: %1$s (%2$s). Сейчас у тебя %3$s.</string>
     <string name="belka_fmt_055">У тебя последняя версия: %1$s.</string>

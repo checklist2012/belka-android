@@ -20,7 +20,7 @@ internal object BelkaStyle {
     var ink = 0xfff6efeb.toInt()
     var muted = 0xffc2b1a7.toInt()
     // Акцент не выбирается отдельно: он запечён в каждую тему и сочетается с фоном.
-    var accent = 0xffffffff.toInt()
+    var accent = 0xffc3c2c2.toInt()
 
     internal data class Theme(
         val background: Int, val surface: Int, val raised: Int,
@@ -29,7 +29,7 @@ internal object BelkaStyle {
 
     /** 12 фоновых палитр — по 4 в трёх рядах, как и на сайте. */
     internal val themes = listOf(
-        Theme(0xff110e0d.toInt(), 0xff1a1513.toInt(), 0xff241d1a.toInt(), 0xff392f2a.toInt(), 0xfff6efeb.toInt(), 0xffc2b1a7.toInt(), 0xffffffff.toInt()),
+        Theme(0xff110e0d.toInt(), 0xff1a1513.toInt(), 0xff241d1a.toInt(), 0xff392f2a.toInt(), 0xfff6efeb.toInt(), 0xffc2b1a7.toInt(), 0xffc3c2c2.toInt()),
         Theme(0xff0d1a13.toInt(), 0xff14261c.toInt(), 0xff1d3528.toInt(), 0xff2f5340.toInt(), 0xffd8f0e0.toInt(), 0xff93b9a3.toInt(), 0xff7fc99f.toInt()),
         Theme(0xff0b1420.toInt(), 0xff121e2e.toInt(), 0xff1a2b40.toInt(), 0xff2b4562.toInt(), 0xffeaf4ff.toInt(), 0xffa8c1d8.toInt(), 0xffa8d8ff.toInt()),
     )
@@ -116,7 +116,7 @@ internal object BelkaIcons {
     const val FRIENDS = "M9 5C7.34 5 6 6.34 6 8C6 9.66 7.34 11 9 11C10.66 11 12 9.66 12 8C12 6.34 10.66 5 9 5Z M16 6C14.62 6 13.5 7.12 13.5 8.5C13.5 9.88 14.62 11 16 11C17.38 11 18.5 9.88 18.5 8.5C18.5 7.12 17.38 6 16 6Z M4 20V18.5A5 5 0 0 1 14 18.5V20 M16 13.5A5 5 0 0 1 21 18.5V20"
     const val ADD_FRIEND = "M9 4.5C7.34 4.5 6 5.84 6 7.5C6 9.16 7.34 10.5 9 10.5C10.66 10.5 12 9.16 12 7.5C12 5.84 10.66 4.5 9 4.5Z M3 20V18.5A6 6 0 0 1 15 18.5V20 M19 6V14 M15 10H23"
     const val SERVERS = "M4 5H20A1 1 0 0 1 21 6V9A1 1 0 0 1 20 10H4A1 1 0 0 1 3 9V6A1 1 0 0 1 4 5Z M4 14H20A1 1 0 0 1 21 15V18A1 1 0 0 1 20 19H4A1 1 0 0 1 3 18V15A1 1 0 0 1 4 14Z M7 7.5H7.01 M7 16.5H7.01"
-    const val SETTINGS = "M12 2.5L14.8 4.3L17.6 3.6L18.4 6.4L21.2 7.2L20.5 10L22 12L20.5 14L21.2 16.8L18.4 17.6L17.6 20.4L14.8 19.7L12 21.5L9.2 19.7L6.4 20.4L5.6 17.6L2.8 16.8L3.5 14L2 12L3.5 10L2.8 7.2L5.6 6.4L6.4 3.6L9.2 4.3Z M12 9L15 9L15 15L12 15L9 15L9 9Z"
+    const val SETTINGS = "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm-2-5h4l.6 2.4 1.8 1 2.4-.7 2 3.5-1.8 1.7v2.2l1.8 1.7-2 3.5-2.4-.7-1.8 1L14 21h-4l-.6-2.4-1.8-1-2.4.7-2-3.5L5 13.1v-2.2L3.2 9.2l2-3.5 2.4.7 1.8-1Z"
     const val BACK = "M15 5L8 12L15 19"
     const val NEXT = "M9 5L16 12L9 19"
     const val ADD = "M12 5V19M5 12H19"
@@ -126,7 +126,7 @@ internal object BelkaIcons {
     const val MIC = "M12 3C10.3 3 9 4.3 9 6V12C9 13.7 10.3 15 12 15C13.7 15 15 13.7 15 12V6C15 4.3 13.7 3 12 3Z M5 11V12C5 15.9 8.1 19 12 19C15.9 19 19 15.9 19 12V11 M12 19V21 M8 21H16"
     const val SOUND = "M4 9H8L13 4V20L8 15H4V9Z M16.5 8.5C18 10 18 14 16.5 15.5 M19 6C21.7 8.7 21.7 15.3 19 18"
     const val BELL = "M18 8A6 6 0 0 0 6 8C6 13 4 15 4 15H20C20 15 18 13 18 8Z M10 18A2 2 0 0 0 14 18"
-    const val HEADPHONES = "M4 15V13A8 8 0 0 1 20 13V15 M4 14H7V19H6A2 2 0 0 1 4 17V14Z M20 14H17V19H18A2 2 0 0 0 20 17V14Z"
+    const val HEADPHONES = "M3 14V11A9 9 0 0 1 21 11V14 M3 14H6V20H5A2 2 0 0 1 3 18V14 M21 14H18V20H19A2 2 0 0 0 21 18V14"
     const val LOCK = "M6.5 10H17.5A1.5 1.5 0 0 1 19 11.5V18.5A1.5 1.5 0 0 1 17.5 20H6.5A1.5 1.5 0 0 1 5 18.5V11.5A1.5 1.5 0 0 1 6.5 10Z M8 10V7A4 4 0 0 1 16 7V10 M12 15.5V16.5"
     const val VIDEO = "M3 7H16V17H3V7Z M16 10L21 6.5V17.5L16 14V10Z"
     const val PAPERCLIP = "M21.44 11.05L12.25 20.24A6 6 0 0 1 3.76 11.75L12.95 2.56A4 4 0 0 1 18.61 8.22L9.41 17.41A2 2 0 0 1 6.58 14.58L15.07 6.1"
