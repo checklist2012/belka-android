@@ -77,6 +77,26 @@ import org.json.JSONObject
         })
         fullWidth(account, button(if (totpEnabled) L10n.t(R.string.belka_str_262) else L10n.t(R.string.belka_str_263),
             icon = BelkaIcon.LOCK, action = ::configureTotp))
+        // Админка обновлений вынесена наверх: раньше кнопка терялась внизу
+        // карточки лимитов, и создавало впечатление, что функции нет.
+        if (isAdmin) {
+            val updatesCard = settingsCard(groups, L10n.t(R.string.belka_adm_title))
+            fullWidth(updatesCard, button(L10n.t(R.string.belka_str_check_github)) {
+                request({ (it.get("/admin/update-check?force=1") as JSONObject) }) { upd ->
+                    val parts = mutableListOf<String>()
+                    if (upd.optBoolean("server_update")) parts.add(L10n.t(R.string.belka_fmt_upd_server, upd.optString("server_latest")))
+                    if (upd.optBoolean("apk_update")) parts.add(L10n.t(R.string.belka_fmt_upd_apk,
+                        upd.optJSONObject("apk_latest")?.optString("versionName").orEmpty()))
+                    toast(if (parts.isEmpty()) L10n.t(R.string.belka_str_up_to_date) else parts.joinToString("\n"))
+                }
+            })
+            fullWidth(updatesCard, button(L10n.t(R.string.belka_str_install_updates)) {
+                request({ it.post("/admin/install-update", JSONObject()); Unit }) {
+                    toast(L10n.t(R.string.belka_str_updates_installed))
+                }
+            })
+        }
+
         val presenceCard = settingsCard(groups, L10n.t(R.string.belka_str_presence_title))
         val presenceOptions = listOf(
             "online" to L10n.t(R.string.belka_str_presence_online),
@@ -282,11 +302,6 @@ import org.json.JSONObject
                         }, 10_000)
                     }
                 }
-                fullWidth(limitsCard, button(L10n.t(R.string.belka_str_install_updates)) {
-                    request({ it.post("/admin/install-update", JSONObject()); Unit }) {
-                        toast(L10n.t(R.string.belka_str_updates_installed))
-                    }
-                })
                 weeklyBox.onBelkaChecked { checked ->
                     val body = limitsState ?: JSONObject()
                     body.put("weekly_clean", checked)

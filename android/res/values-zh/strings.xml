@@ -471,6 +471,9 @@
     <string name="belka_donate_dev_title">支持 Belka 开发者</string>
     <string name="belka_str_react_hint">可以添加多个回应（最多 10 个）。选择表情；再次选择可取消。</string>
     <string name="belka_str_reply_original_missing">原始消息尚未加载</string>
+    <string name="belka_str_ygg_failover">通话已切换到另一个 Yggdrasil 地址</string>
+    <string name="belka_str_check_github">检查 GitHub 更新</string>
+    <string name="belka_str_up_to_date">已是最新版本</string>
     <string name="belka_str_install_updates">从 GitHub 安装更新</string>
     <string name="belka_str_updates_installed">更新已安装</string>
     <string name="belka_str_tester_badge">测试者</string>

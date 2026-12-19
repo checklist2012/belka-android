@@ -503,7 +503,7 @@ class NativeActivity : Activity() {
     internal fun enter(user: Identity) {
         val api = connection ?: return
         identity = user
-        calls = Calls(this, api, user, worker, ::event, ::handleVideoFrame, rtcConfig).also { client ->
+        calls = Calls(this, api, user, worker, ::event, ::handleVideoFrame, rtcConfig, ::handleYggStall).also { client ->
             client.prepareMicrophone(hasMic())
             client.connect()
         }
@@ -3251,6 +3251,29 @@ class NativeActivity : Activity() {
         request({ it.post("/badge/requests/$id/review", obj("approve" to approve)) }) {
             toast(if (approve) L10n.t(R.string.belka_str_350) else L10n.t(R.string.belka_str_351))
             reviewRequests()
+        }
+    }
+
+    /** Фоновая смена адреса Ygg-инстанса без разрыва интерфейса звонка. */
+    internal fun handleYggStall() {
+        val current = connection ?: return
+        if (current.network != Network.YGG) return
+        val alternatives = instanceCache[Network.YGG].orEmpty().map { it.second }
+            .filter { it.isNotBlank() && it != transportUrl }.distinct()
+        if (alternatives.isEmpty()) return
+        worker.execute {
+            for (url in alternatives) {
+                val trial = current.retarget(url)
+                if (trial.probe()) {
+                    main.post {
+                        transportUrl = url
+                        calls?.failoverTo(trial)
+                        toast(L10n.t(R.string.belka_str_ygg_failover))
+                    }
+                    return@execute
+                }
+                current.retarget(transportUrl)
+            }
         }
     }
 

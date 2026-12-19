@@ -471,6 +471,9 @@
     <string name="belka_donate_dev_title">Support the Belka developers</string>
     <string name="belka_str_react_hint">You can add several reactions (up to 10). Pick an emoji; pick it again to remove it.</string>
     <string name="belka_str_reply_original_missing">Original message not loaded</string>
+    <string name="belka_str_ygg_failover">Call rerouted through another Yggdrasil address</string>
+    <string name="belka_str_check_github">Check GitHub updates</string>
+    <string name="belka_str_up_to_date">Everything is up to date</string>
     <string name="belka_str_install_updates">Install updates from GitHub</string>
     <string name="belka_str_updates_installed">Updates installed</string>
     <string name="belka_str_tester_badge">Tester</string>

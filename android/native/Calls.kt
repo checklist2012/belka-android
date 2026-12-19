@@ -22,12 +22,13 @@ import java.util.concurrent.TimeUnit
 internal data class VoicePlace(val id: Long, val name: String, val kind: String, val server: Long? = null)
 
 internal class Calls(
-    private val context: Context, private val network: Connection, private val identity: Identity,
+    private val context: Context, @Volatile private var network: Connection, private val identity: Identity,
     private val worker: ExecutorService, update: (String, JSONObject) -> Unit,
     // Кадры видео идут отдельным колбэком с сырыми байтами: раньше каждый кадр
     // гонялся через Base64-строку и JSONObject (лишние аллокации на 10+ fps).
     videoFrame: (Long, Int, ByteArray) -> Unit = { _, _, _ -> },
     private val rtcConfig: JSONObject = JSONObject(),
+    private val onYggStall: () -> Unit = {},
 ) : Closeable {
     // Activity пересоздаётся при возврате из многозадачности: старый Calls
     // переживает вместе с соединением, но колбэки должны указывать на новую
@@ -207,7 +208,27 @@ internal class Calls(
         }
     }
 
+    @Volatile private var swapping = false
+
+    /**
+     * Мягкий переход на другой адрес того же Ygg-туннеля: старый сокет
+     * закрывается только когда создан новый, плейс и участники сохраняются.
+     */
+    fun failoverTo(connection: Connection) {
+        if (closed || connection.network != Network.YGG) return
+        swapping = true
+        media?.cancel()
+        media = null
+        mediaReady = false
+        socket?.cancel()
+        socket = null
+        network = connection
+        connect()
+        main.postDelayed({ swapping = false }, 8000)
+    }
+
     private fun offline(ws: WebSocket) = dispatch(ws) {
+        if (swapping) return@dispatch
         connected = false
         update("connection_lost", obj())
         reconnectAttempts += 1
@@ -220,7 +241,13 @@ internal class Calls(
         if (network.network == Network.YGG && reconnectAttempts % 3 == 0 && now - lastYggRestartAt >= 45_000) {
             lastYggRestartAt = now
             val rotation = reconnectAttempts / 3
-            worker.execute { network.restartYgg(rotation) }
+            worker.execute {
+                if (place != null) {
+                    // Во время звонка не перезапускаем единственную ноду —
+                    // пробуем другой адрес инстанса в фоне и возвращаем звонок.
+                    onYggStall()
+                } else network.restartYgg(rotation)
+            }
         }
         val delay = minOf(1200L * reconnectAttempts, 8000L)
         main.postDelayed({ if (!closed && socket === ws) connect() }, delay)
@@ -534,6 +561,7 @@ internal class Calls(
             }
             "call_cancelled", "call_declined", "call_ended", "call_left",
             "voice_replaced", "voice_error" -> {
+                if (swapping && type == "voice_replaced") return
                 if (pending?.id == id) { pending = null; outgoing = false }
                 if (place?.id == id) clearRoom()
             }
@@ -550,6 +578,7 @@ internal class Calls(
                 // прислал ростер без билета (reconnect-гонка): теперь без билета
                 // просто не переподключаем медиа, звонок не падает.
                 val ticket = data.optString("media_ticket").takeIf { it.isNotBlank() }
+                if (ticket != null && ticket != resumedTicket) audio?.reset()
                 if (ticket != null) {
                     resumedTicket = ticket
                     connectMedia(id, ticket)
@@ -632,6 +661,7 @@ internal class Calls(
 
     private fun connectMedia(room: Long, ticket: String) {
         mediaReady = false
+        audio?.reset()
         media?.cancel()
         media = network.socket("/voice-media/$room", object : WebSocketListener() {
             override fun onOpen(ws: WebSocket, response: Response) { ws.send(ticket) }
@@ -677,9 +707,9 @@ internal class Calls(
     private fun sendAudio(frame: ByteArray) {
         val channel = media ?: return
         val room = place?.id ?: return
-        if (!mediaReady || channel.queueSize() > 256_000) return
+        if (!mediaReady || channel.queueSize() > 48_000) return
         sendQueue.execute {
-            if (channel !== media || !mediaReady || channel.queueSize() > 256_000) return@execute
+            if (channel !== media || !mediaReady || channel.queueSize() > 48_000) return@execute
             // Only send to peers who actually have a voice seat.
             for (id in activeParticipants) {
                 val key = keys[id] ?: continue

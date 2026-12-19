@@ -471,6 +471,9 @@
     <string name="belka_donate_dev_title">Поддержать разработчиков проекта Belka</string>
     <string name="belka_str_react_hint">Можно добавить несколько реакций (до 10). Выбери эмодзи; повторный выбор убирает реакцию.</string>
     <string name="belka_str_reply_original_missing">Исходное сообщение не загружено</string>
+    <string name="belka_str_ygg_failover">Звонок переключён на другой адрес Yggdrasil</string>
+    <string name="belka_str_check_github">Проверить обновления с GitHub</string>
+    <string name="belka_str_up_to_date">Всё актуально</string>
     <string name="belka_str_install_updates">Установить обновления с GitHub</string>
     <string name="belka_str_updates_installed">Обновления установлены</string>
     <string name="belka_str_tester_badge">Тестер</string>

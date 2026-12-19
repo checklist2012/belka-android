@@ -22,22 +22,35 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
     private companion object {
         const val WIRE_RATE = 24000
         const val FRAME = 480
-        const val PRIME = 6
-        const val MAX_QUEUE = 14
+        const val PRIME = 5
+        const val MAX_QUEUE = 10
+        const val MAX_AGE_MS = 150L
     }
+    private data class Frame(val samples: ShortArray, val at: Long)
+
     private class JitterQueue {
-        private val frames = ArrayDeque<ShortArray>()
+        private val frames = ArrayDeque<Frame>()
         private var primed = false
         @Synchronized fun put(frame: ShortArray) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            // Раньше просроченные кадры лежали в очереди и после обрыва
+            // проигрывались пачкой — отсюда «телепорт» речи на 5–7 секунд.
+            while (frames.isNotEmpty() && now - frames.first().at > MAX_AGE_MS) frames.removeFirst()
             if (frames.size >= MAX_QUEUE) frames.removeFirst()
-            frames.addLast(frame)
+            frames.addLast(Frame(frame, now))
         }
         @Synchronized fun next(): ShortArray? {
+            val now = android.os.SystemClock.elapsedRealtime()
+            while (frames.isNotEmpty() && now - frames.first().at > MAX_AGE_MS) {
+                frames.removeFirst()
+                primed = false
+            }
             if (frames.isEmpty()) primed = false
             if (!primed && frames.size < PRIME) return null
             primed = true
-            return frames.pollFirst()
+            return frames.pollFirst()?.samples
         }
+        @Synchronized fun reset() { frames.clear(); primed = false }
     }
     private val sources = ConcurrentHashMap<Long, JitterQueue>()
     private val sourceVolumes = ConcurrentHashMap<Long, Float>()
@@ -56,6 +69,9 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
     }
 
     fun remove(source: Long) { sources.remove(source) }
+
+    /** Сброс после смены тикета/переподключения: старые кадры не проигрываем. */
+    fun reset() { sources.values.forEach { it.reset() }; sources.clear() }
     fun sourceVolume(source: Long, volume: Float) { sourceVolumes[source] = volume.coerceIn(0f, 1f) }
     fun sourceMuted(source: Long, value: Boolean) { if (value) sourceMuted.add(source) else sourceMuted.remove(source) }
 
