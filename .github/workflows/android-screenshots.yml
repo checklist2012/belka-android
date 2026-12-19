@@ -44,14 +44,16 @@ jobs:
             adb shell settings put global transition_animation_scale 0
             adb shell settings put global animator_duration_scale 0
             adb shell monkey -p space.djparkour.belka -c android.intent.category.LAUNCHER 1
-            sleep 30
-            adb shell am force-stop com.android.systemui || true
-            sleep 8
+            sleep 25
+            # "Wait" on the ANR dialog (1080x2340) keeps the app in front.
+            adb shell input tap 346 1345 || true
+            sleep 12
             adb exec-out screencap -p > docs/screenshots/android-instance-pick.png
-            adb shell input tap 540 900
+            # Clearnet - quick entry
+            adb shell input tap 540 1310 || true
             sleep 20
-            adb shell am force-stop com.android.systemui || true
-            sleep 8
+            adb shell input tap 346 1345 || true
+            sleep 12
             adb exec-out screencap -p > docs/screenshots/android-login.png
             file docs/screenshots/android-*.png
 
