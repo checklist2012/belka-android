@@ -429,11 +429,6 @@ URL своего инстанса в браузере). Поток: выбор �
 - ETH: `0x09a404df79d3521e6a317d8a455416e442b0a8a9`
 - USDT (TRC-20): `TBz6d1yGetZfkA9a4C1KphKYtTTjnTS5Zx`
 
-## Дизайн-документ для Rust desktop клиента
-
-Полный супер-промпт и спецификация нативного клиента без WebView:
-[`docs/BELKA_RUST_DESIGN.md`](docs/BELKA_RUST_DESIGN.md).
-
 ## Лицензия
 
 MIT — см. файл `LICENSE` в корне репозитория.

@@ -437,10 +437,6 @@ If Belka is useful to you, you can support its creators and developers directly 
 - ETH: `0x09a404df79d3521e6a317d8a455416e442b0a8a9`
 - USDT (TRC-20): `TBz6d1yGetZfkA9a4C1KphKYtTTjnTS5Zx`
 
-## Rust desktop design document
-
-The full native-client specification (no WebView): [`docs/BELKA_RUST_DESIGN.md`](docs/BELKA_RUST_DESIGN.md).
-
 ## License
 
 MIT — see the `LICENSE` file at the repository root.
