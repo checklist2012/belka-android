@@ -206,7 +206,7 @@
     <string name="belka_str_presence_title">Статус присутствия</string>
     <string name="belka_str_presence_online">В сети</string>
     <string name="belka_str_presence_dnd">Не беспокоить</string>
-    <string name="belka_str_presence_invisible">невидимка</string>
+    <string name="belka_str_presence_invisible">Невидимка</string>
     <string name="belka_str_call_add_friend">Пригласить друга в звонок</string>
     <string name="belka_str_join_server">Вступить на сервер</string>
     <string name="belka_fmt_room_invite">%1$s приглашает вас в группу «%2$s»</string>
