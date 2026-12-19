@@ -38,18 +38,18 @@ jobs:
           disable-linux-hw-accel: true
           script: |
             adb install -r belka.apk
-            adb shell wm size 480x800
-            adb shell wm density 160
             adb shell settings put global window_animation_scale 0
             adb shell settings put global transition_animation_scale 0
             adb shell settings put global animator_duration_scale 0
-            adb shell settings put global anr_show_background 0 || true
             adb shell monkey -p space.djparkour.belka -c android.intent.category.LAUNCHER 1
-            sleep 45
+            sleep 25
+            # ANR "Wait" button on 1080x2340; tap until the dialog is gone.
+            for i in 1 2 3 4 5 6 7 8; do adb shell input tap 346 1345 || true; sleep 4; done
             adb exec-out screencap -p > docs/screenshots/android-instance-pick.png
             # Clearnet quick entry
-            adb shell input tap 240 430 || true
-            sleep 30
+            adb shell input tap 540 1310 || true
+            sleep 20
+            for i in 1 2 3 4 5 6 7 8; do adb shell input tap 346 1345 || true; sleep 4; done
             adb exec-out screencap -p > docs/screenshots/android-login.png
             file docs/screenshots/android-*.png
 
