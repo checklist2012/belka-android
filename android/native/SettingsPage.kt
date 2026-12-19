@@ -80,7 +80,7 @@ import org.json.JSONObject
         // Админка обновлений вынесена наверх: раньше кнопка терялась внизу
         // карточки лимитов, и создавало впечатление, что функции нет.
         if (isAdmin) {
-            val updatesCard = settingsCard(groups, L10n.t(R.string.belka_adm_title))
+            val updatesCard = settingsCard(groups, L10n.t(R.string.belka_str_admin_title))
             fullWidth(updatesCard, button(L10n.t(R.string.belka_str_check_github)) {
                 request({ (it.get("/admin/update-check?force=1") as JSONObject) }) { upd ->
                     val parts = mutableListOf<String>()

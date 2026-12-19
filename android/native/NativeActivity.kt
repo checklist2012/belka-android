@@ -759,7 +759,6 @@ class NativeActivity : Activity() {
             L10n.t(R.string.belka_str_040) -> {
                 tools.addView(button(L10n.t(R.string.belka_str_071), icon = BelkaIcon.ADD) { prompt(L10n.t(R.string.belka_str_072), ::startDm) })
                 roomInvitesWidget(tools)
-                callInvitesWidget(tools)
                 tools.addView(button(L10n.t(R.string.belka_str_073), icon = BelkaIcon.FRIENDS) {
                     prompt(L10n.t(R.string.belka_str_074)) { name ->
                         request({ it.post("/rooms", obj("name" to name)) as JSONObject }) { room ->
@@ -1524,55 +1523,6 @@ class NativeActivity : Activity() {
                 widget.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
                     bottomMargin = dp(6)
                 })
-            }
-        }
-    }
-
-    internal fun callInvitesWidget(parent: LinearLayout) {
-        val widget = requestWidget(parent, L10n.t(R.string.belka_str_call_invites))
-        request({ (it.get("/call-invites") as JSONArray).objects() }) { invites ->
-            if (invites.isEmpty()) {
-                parent.removeView(widget)
-                return@request
-            }
-            invites.forEach { invite ->
-                val card = vertical().apply {
-                    setPadding(dp(8), dp(8), dp(8), dp(8))
-                    background = shape(BelkaStyle.raised, BelkaStyle.RADIUS, BelkaStyle.outline)
-                    addView(text(
-                        L10n.t(R.string.belka_fmt_call_invite, invite.optString("inviter_name"),
-                            invite.optString("channel_name"), invite.optString("server_name")),
-                        14, bold = true,
-                    ))
-                    val actions = horizontal().apply { setPadding(0, dp(6), 0, 0) }
-                    fun resolve(accept: Boolean) {
-                        val suffix = if (accept) "accept" else "decline"
-                        val id = invite.getLong("id")
-                        request({ it.post("/call-invites/$id/$suffix") }) { reply ->
-                            widget.removeView(this)
-                            removeEmptyRequestWidget(parent, widget)
-                            if (!accept || reply !is JSONObject) return@request
-                            // Принятие: сразу в сервер и голосовой канал звонка.
-                            val place = VoicePlace(
-                                reply.optLong("voice_conversation_id"),
-                                reply.optString("channel_name"),
-                                "voice",
-                                reply.optLong("server_id"),
-                            )
-                            calls?.join(place, hasMic())
-                            if (calls?.place?.id == place.id) {
-                                show(Page.Call, true)
-                                if (!hasMic()) askMic()
-                            }
-                        }
-                    }
-                    actions.addView(button(L10n.t(R.string.belka_str_200)) { resolve(true) },
-                        LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
-                    actions.addView(button(L10n.t(R.string.belka_str_201)) { resolve(false) },
-                        LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
-                    addView(actions)
-                }
-                widget.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
             }
         }
     }
@@ -2468,8 +2418,41 @@ class NativeActivity : Activity() {
                 toast(L10n.t(R.string.belka_str_room_invite_received))
             }
             "call_invite" -> {
-                playNotif()
-                toast(L10n.t(R.string.belka_str_call_invite_received))
+                // Входящий звонк на сервере: тот же рингтон и диалог
+                // «принять/отклонить», что и у обычного вызова.
+                val inviteId = data.optLong("invite_id")
+                val from = data.optString("inviter_name").ifBlank { L10n.t(R.string.belka_str_call_invite_unknown) }
+                val channel = data.optString("channel_name")
+                if (incoming?.isShowing == true) {
+                    request({ it.post("/call-invites/$inviteId/decline", JSONObject()); Unit }) {}
+                    return
+                }
+                startRing()
+                incoming = alertBuilder()
+                    .setTitle(L10n.t(R.string.belka_str_call_invite_incoming, from))
+                    .setMessage(channel)
+                    .setNegativeButton(L10n.t(R.string.belka_str_201)) { _, _ ->
+                        stopRing()
+                        request({ it.post("/call-invites/$inviteId/decline", JSONObject()); Unit }) {}
+                    }
+                    .setPositiveButton(L10n.t(R.string.belka_str_200)) { _, _ ->
+                        stopRing()
+                        request({ it.post("/call-invites/$inviteId/accept", JSONObject()) as JSONObject }) { reply ->
+                            val place = VoicePlace(
+                                reply.optLong("voice_conversation_id"),
+                                reply.optString("channel_name"), "voice", reply.optLong("server_id"),
+                            )
+                            calls?.join(place, hasMic())
+                            if (calls?.place?.id == place.id) {
+                                show(Page.Call, true)
+                                if (!hasMic()) askMic()
+                            }
+                        }
+                    }
+                    .setOnCancelListener {
+                        stopRing()
+                        request({ it.post("/call-invites/$inviteId/decline", JSONObject()); Unit }) {}
+                    }.showThemed()
             }
             "call_invite_accepted" -> toast(L10n.t(R.string.belka_str_call_invite_accepted))
             "call_declined" -> toast(L10n.t(R.string.belka_str_call_invite_declined))

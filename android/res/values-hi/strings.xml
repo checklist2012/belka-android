@@ -213,6 +213,9 @@
     <string name="belka_str_room_invite_received">आपको समूह में आमंत्रित किया गया है</string>
     <string name="belka_str_rtc_active">WebRTC</string>
     <string name="belka_str_rtc_relay">रिले</string>
+    <string name="belka_str_call_invite_unknown">सर्वर सदस्य</string>
+    <string name="belka_str_call_invite_incoming">%1$s आपको वॉइस चैनल में बुला रहा है</string>
+    <string name="belka_str_admin_title">प्रशासन</string>
     <string name="belka_str_call_invites">कॉल आमंत्रण</string>
     <string name="belka_fmt_call_invite">%1$s ने %3$s के वॉइस चैनल #%2$s में कॉल के लिए आमंत्रित किया</string>
     <string name="belka_str_call_invite_received">कॉल आमंत्रण मिला</string>

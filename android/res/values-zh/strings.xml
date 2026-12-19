@@ -213,6 +213,9 @@
     <string name="belka_str_room_invite_received">你收到了一条群组邀请</string>
     <string name="belka_str_rtc_active">WebRTC</string>
     <string name="belka_str_rtc_relay">中继</string>
+    <string name="belka_str_call_invite_unknown">服务器成员</string>
+    <string name="belka_str_call_invite_incoming">%1$s 邀请你加入语音频道</string>
+    <string name="belka_str_admin_title">管理</string>
     <string name="belka_str_call_invites">通话邀请</string>
     <string name="belka_fmt_call_invite">%1$s 邀请你加入 %3$s 的语音频道 #%2$s</string>
     <string name="belka_str_call_invite_received">收到通话邀请</string>

@@ -213,6 +213,9 @@
     <string name="belka_str_room_invite_received">Вас пригласили в группу. Откройте заявки, чтобы принять или отклонить приглашение.</string>
     <string name="belka_str_rtc_active">WebRTC</string>
     <string name="belka_str_rtc_relay">релей</string>
+    <string name="belka_str_call_invite_unknown">Участник сервера</string>
+    <string name="belka_str_call_invite_incoming">%1$s зовёт тебя в голосовой канал</string>
+    <string name="belka_str_admin_title">Администрирование</string>
     <string name="belka_str_call_invites">Приглашения в звонки</string>
     <string name="belka_fmt_call_invite">%1$s зовёт в звонок #%2$s на сервере %3$s</string>
     <string name="belka_str_call_invite_received">Приглашение в звонок на сервере</string>
