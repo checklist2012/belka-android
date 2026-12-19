@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   capture:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -26,33 +26,20 @@ jobs:
 
       - name: Run app on emulator and capture
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          # GitHub VM has no KVM; modern emulator refuses TCG without this.
-          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: 34
           target: google_apis
-          arch: x86_64
+          arch: arm64_v8a
           profile: pixel_5
-          emulator-boot-timeout: 1200
-          disable-linux-hw-accel: true
+          emulator-boot-timeout: 900
           script: |
             adb install -r belka.apk
-            # Lower resolution makes TCG emulation fast enough to avoid ANRs.
-            adb shell wm size 720x1280
-            adb shell wm density 240
-            adb shell settings put global window_animation_scale 0
-            adb shell settings put global transition_animation_scale 0
-            adb shell settings put global animator_duration_scale 0
             adb shell monkey -p space.djparkour.belka -c android.intent.category.LAUNCHER 1
-            sleep 25
-            # "Wait" on the ANR dialog (1080x2340) keeps the app in front.
-            for i in 1 2 3; do adb shell input tap 231 736 || true; sleep 5; done
+            sleep 20
             adb exec-out screencap -p > docs/screenshots/android-instance-pick.png
             # Clearnet - quick entry
-            adb shell input tap 360 875 || true
-            sleep 20
-            for i in 1 2 3; do adb shell input tap 231 736 || true; sleep 5; done
+            adb shell input tap 540 1310 || true
+            sleep 15
             adb exec-out screencap -p > docs/screenshots/android-login.png
             file docs/screenshots/android-*.png
 
@@ -62,7 +49,7 @@ jobs:
           git config user.email "dev@belka.local"
           git add -f docs/screenshots/*.png
           git diff --cached --quiet && exit 0
-          git commit -m "screenshots: actual Belka Android 2.54 UI"
+          git commit -m "screenshots: actual Belka Android UI"
           for i in 1 2 3 4 5; do
             git pull --rebase origin main && git push origin main && break
             sleep 5
