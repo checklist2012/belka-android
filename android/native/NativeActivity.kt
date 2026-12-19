@@ -1285,7 +1285,9 @@ class NativeActivity : Activity() {
                 }
             })
             val blockedByMe = profile.optBoolean("blocked_by_me")
-            fullWidth(content, button(L10n.t(
+            // Only friends may be blocked; already blocked users remain visible
+            // so the relationship can be undone.
+            if (relation == "friend" || blockedByMe) fullWidth(content, button(L10n.t(
                 if (blockedByMe) R.string.belka_str_376 else R.string.belka_str_375,
             )) {
                 if (blockedByMe) {

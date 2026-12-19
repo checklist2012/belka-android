@@ -91,8 +91,8 @@ import org.json.JSONObject
                 }
             })
             fullWidth(updatesCard, button(L10n.t(R.string.belka_str_install_updates)) {
-                request({ it.post("/admin/install-update", JSONObject()); Unit }) {
-                    toast(L10n.t(R.string.belka_str_updates_installed))
+                request({ it.post("/admin/install-update?force=1", JSONObject()); Unit }) {
+                    toast(L10n.t(R.string.belka_str_update_started))
                 }
             })
         }

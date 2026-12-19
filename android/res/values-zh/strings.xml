@@ -478,6 +478,7 @@
     <string name="belka_str_check_github">检查 GitHub 更新</string>
     <string name="belka_str_up_to_date">已是最新版本</string>
     <string name="belka_str_install_updates">从 GitHub 安装更新</string>
+    <string name="belka_str_update_started">服务器更新已开始</string>
     <string name="belka_str_updates_installed">更新已安装</string>
     <string name="belka_str_tester_badge">测试者</string>
     <string name="belka_str_tester_grant">授予测试者徽章</string>

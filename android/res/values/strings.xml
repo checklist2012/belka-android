@@ -478,6 +478,7 @@
     <string name="belka_str_check_github">Check GitHub updates</string>
     <string name="belka_str_up_to_date">Everything is up to date</string>
     <string name="belka_str_install_updates">Install updates from GitHub</string>
+    <string name="belka_str_update_started">Server update started</string>
     <string name="belka_str_updates_installed">Updates installed</string>
     <string name="belka_str_tester_badge">Tester</string>
     <string name="belka_str_tester_grant">Grant tester badge</string>

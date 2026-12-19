@@ -478,6 +478,7 @@
     <string name="belka_str_check_github">GitHub अपडेट जाँचें</string>
     <string name="belka_str_up_to_date">सब कुछ अद्यतन है</string>
     <string name="belka_str_install_updates">GitHub से अपडेट इंस्टॉल करें</string>
+    <string name="belka_str_update_started">सर्वर अपडेट शुरू हो गया</string>
     <string name="belka_str_updates_installed">अपडेट इंस्टॉल हो गया</string>
     <string name="belka_str_tester_badge">परीक्षक</string>
     <string name="belka_str_tester_grant">परीक्षक बैज दें</string>

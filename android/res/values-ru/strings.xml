@@ -478,6 +478,7 @@
     <string name="belka_str_check_github">Проверить обновления с GitHub</string>
     <string name="belka_str_up_to_date">Всё актуально</string>
     <string name="belka_str_install_updates">Установить обновления с GitHub</string>
+    <string name="belka_str_update_started">Обновление сервера запущено</string>
     <string name="belka_str_updates_installed">Обновления установлены</string>
     <string name="belka_str_tester_badge">Тестер</string>
     <string name="belka_str_tester_grant">Выдать значок тестера</string>
