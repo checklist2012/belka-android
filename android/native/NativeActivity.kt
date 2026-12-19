@@ -2560,7 +2560,9 @@ class NativeActivity : Activity() {
         if (page == Page.Call && client.place == null) goBack()
         // Лёгкие события не перестраивают весь UI звонка — только состав
         // и состояние медиа требуют полного обновления плиток.
-        if (type !in setOf("voice_speaking", "voice_activity", "voice_reaction",
+        // voice_speaking должен перерисовывать плитки: без этого флаг говорящего
+        // сохранялся в Calls.members, но в интерфейсе никогда не отображался.
+        if (type !in setOf("voice_activity", "voice_reaction",
                 "nickname_changed", "message_reactions", "message")) {
             refreshCallControls()
         }
