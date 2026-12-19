@@ -3265,7 +3265,7 @@ class NativeActivity : Activity() {
             for (url in alternatives) {
                 val trial = current.retarget(url)
                 if (trial.probe()) {
-                    main.post {
+                    mainHandler.post {
                         transportUrl = url
                         calls?.failoverTo(trial)
                         toast(L10n.t(R.string.belka_str_ygg_failover))
