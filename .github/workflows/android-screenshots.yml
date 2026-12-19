@@ -1,0 +1,63 @@
+name: android-screenshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Emulator image
+        run: |
+          sdkmanager "platform-tools" "emulator" "platforms;android-35" "build-tools;35.0.0" "system-images;android-34;google_apis;x86_64"
+          echo "y" | avdmanager create avd -n belka -k "system-images;android-34;google_apis;x86_64" --device pixel_5
+
+      - name: Download released APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v2.40 --repo checklist2012/belka-android --pattern belka.apk --dir . --clobber
+
+      - name: Start emulator
+        run: |
+          nohup emulator -avd belka -no-window -no-audio -gpu swiftshader_indirect -no-boot-anim >/tmp/belka-emu.log 2>&1 &
+          adb wait-for-device
+          adb shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done'
+          adb shell input keyevent 82
+
+      - name: Capture real app screens
+        run: |
+          adb install -r belka.apk
+          adb shell monkey -p space.djparkour.belka -c android.intent.category.LAUNCHER 1
+          sleep 10
+          adb exec-out screencap -p > docs/screenshots/android-instance-pick.png
+          # Выбор первого доступного инстанса: экран входа с реального устройства.
+          adb shell input tap 540 900
+          sleep 6
+          adb exec-out screencap -p > docs/screenshots/android-login.png
+          file docs/screenshots/android-*.png
+
+      - name: Commit screenshots
+        run: |
+          git config user.name "Belka Dev"
+          git config user.email "dev@belka.local"
+          git add -f docs/screenshots/*.png
+          git diff --cached --quiet && exit 0
+          git commit -m "screenshots: actual Belka Android 2.40 UI"
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin main && git push origin main && break
+            sleep 5
+          done

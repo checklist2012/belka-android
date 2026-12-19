@@ -30,6 +30,7 @@ client is a native app without WebView that handles both the regular internet
 
 ## Features
 - **UI in four languages** — Russian, English, Chinese and Hindi; the language follows your system locale or can be picked in settings.
+- **Server call invitations** — invite a friend from a server voice channel; they get an accept/decline prompt and joining puts them straight into the server and that voice call. Group invites now honestly say “Invitation sent to the group!”.
 - **Three interface themes** — brown Belka (default), green and blue; square geometry and Belka-styled checkboxes. Pick the theme in settings; it applies instantly.
 - **A cleaner chat** — reactions and replies with jump-to-original, emoji avatar chips beside bubbles, date and time (`18.12.26 10:12`) inside the bubble, consecutive posts from one author stacked without repeating the nickname.
 - **Instance protections** — at most two accounts per IP (IPv4 on Clearnet, IPv6 on Yggdrasil), the first registered user becomes admin with no code, and the nickname can change once an hour. The “Invisible” status hides your presence from others.
