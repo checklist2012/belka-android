@@ -403,3 +403,15 @@ SDK/NDK，密钥取自以上机密。
 
 MIT——见仓库根目录的 `LICENSE` 文件。
 第三方组件许可证：`android/THIRD-PARTY-NOTICES.md`、`android/licenses/`。
+
+
+---
+
+### 传输现状（修正旧文档）
+
+Belka 有**两种可用的通话传输**，而不是「WebSocket 加一个实验开关」：
+
+1. **WebSocket 中继**——主路径。`/ws` 负责消息事件与信令；媒体走独立的 `/voice-media/{id}` WebSocket，二进制帧为 8 字节目标 id + 1 字节类型 + 12 字节 IV + AES-GCM。服务端拆分音频（0/3）与视频（1/2），VAD 剪静音，丢弃过期帧，不缓存。Yggdrasil 下无需端口映射即可工作。
+2. **WebRTC**——第二路径，管理员通过 `media_transport = webrtc`（env `BELKA_MEDIA_TRANSPORT`）开启。SDP/ICE 放在 `voice_signal.signal.rtc` 中。`/rtc-config` 下发 ICE 服务器。Android 上 WebRTC 只接收（`caps{send:false,recv:true}`），麦克风始终走中继以免双重声音。WebRTC 失败时留在中继。
+
+两种模式的信令都是 `/ws`；媒体**不在同一个 WebSocket 上**。

@@ -437,7 +437,23 @@ If Belka is useful to you, you can support its creators and developers directly 
 - ETH: `0x09a404df79d3521e6a317d8a455416e442b0a8a9`
 - USDT (TRC-20): `TBz6d1yGetZfkA9a4C1KphKYtTTjnTS5Zx`
 
+## Rust desktop design document
+
+The full native-client specification (no WebView): [`docs/BELKA_RUST_DESIGN.md`](docs/BELKA_RUST_DESIGN.md).
+
 ## License
 
 MIT — see the `LICENSE` file at the repository root.
 Third-party component licenses: `android/THIRD-PARTY-NOTICES.md`, `android/licenses/`.
+
+
+---
+
+### Current transport state (correction of older documentation)
+
+Belka has **two working call transports**, not "WebSocket plus an experimental checkbox":
+
+1. **WebSocket relay** — primary path. The control channel `/ws` carries chat events and signaling; media uses a separate WebSocket `/voice-media/{id}` with binary frames (8-byte target id + 1-byte kind + 12-byte IV + AES-GCM). The server splits audio (0/3) and video (1/2), gates silence, drops stale frames, never buffers. Works over Yggdrasil without port forwarding.
+2. **WebRTC** — second path, enabled by an administrator via `media_transport = webrtc` (env `BELKA_MEDIA_TRANSPORT`). SDP/ICE travel inside `voice_signal` as `signal.rtc`. `/rtc-config` provides ICE servers (default STUN, router TURN). On Android WebRTC is receive-only (`caps{send:false,recv:true}`): the microphone always goes over the relay to avoid double audio. If WebRTC fails, the client stays on the relay.
+
+Signaling in both modes is `/ws`. Media is **not** on the same socket.
