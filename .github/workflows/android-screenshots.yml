@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   capture:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -26,20 +26,30 @@ jobs:
 
       - name: Run app on emulator and capture
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub VM has no KVM; modern emulator refuses TCG without this.
+          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: 34
           target: google_apis
-          arch: arm64-v8a
+          arch: x86_64
           profile: pixel_5
-          emulator-boot-timeout: 900
+          emulator-boot-timeout: 1200
+          disable-linux-hw-accel: true
           script: |
             adb install -r belka.apk
+            adb shell settings put global window_animation_scale 0
+            adb shell settings put global transition_animation_scale 0
+            adb shell settings put global animator_duration_scale 0
             adb shell monkey -p space.djparkour.belka -c android.intent.category.LAUNCHER 1
-            sleep 20
+            sleep 25
+            # ANR "Wait" button on 1080x2340; tap until the dialog is gone.
+            for i in 1 2 3 4 5 6 7 8; do adb shell input tap 346 1345 || true; sleep 4; done
             adb exec-out screencap -p > docs/screenshots/android-instance-pick.png
-            # Clearnet - quick entry
+            # Clearnet quick entry
             adb shell input tap 540 1310 || true
-            sleep 15
+            sleep 20
+            for i in 1 2 3 4 5 6 7 8; do adb shell input tap 346 1345 || true; sleep 4; done
             adb exec-out screencap -p > docs/screenshots/android-login.png
             file docs/screenshots/android-*.png
 
