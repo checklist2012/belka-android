@@ -3960,6 +3960,16 @@ class NativeActivity : Activity() {
             gravity = Gravity.START
             addView(content)
         }
+        // Ник над баблом, как на сайте. В стопке скрывается вместе с аватаркой.
+        private val authorName = text("", 12, BelkaStyle.muted, bold = true).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(6), 0, dp(6), dp(2))
+        }
+        private val body = vertical().apply {
+            addView(authorName)
+            addView(bubble)
+        }
         private val alignment = LayoutParams(-2, -2)
 
         init {
@@ -3968,7 +3978,7 @@ class NativeActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
                 marginEnd = dp(8)
             })
-            addView(bubble, alignment)
+            addView(body, alignment)
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -3976,7 +3986,7 @@ class NativeActivity : Activity() {
             // длинная ссылка/имя файла растягивала карточку за края чата.
             val available = MeasureSpec.getSize(widthMeasureSpec)
             val max = (available * .84f).toInt().minus(dp(58)).coerceAtLeast(dp(140)).coerceAtMost(dp(520))
-            listOf(message, replyQuote, fileTitle, fileWarn, voiceLabel, timeView).forEach { view ->
+            listOf(message, replyQuote, fileTitle, fileWarn, voiceLabel, timeView, authorName).forEach { view ->
                 view.maxWidth = max
                 view.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED)
                 view.isSingleLine = false
@@ -4008,9 +4018,13 @@ class NativeActivity : Activity() {
                 item.replyToId == null && previous.replyToId == null
             val showAuthor = !grouped && item.author.isNotBlank()
             authorAvatar.visibility = if (showAuthor) View.VISIBLE else View.INVISIBLE
+            authorName.visibility = if (showAuthor) View.VISIBLE else View.GONE
             if (showAuthor) {
                 val emoji = item.authorEmoji.trim()
                 authorAvatar.text = emoji.ifBlank { item.author.take(1).uppercase() }
+                authorName.text = item.author
+                authorName.gravity = edge
+                authorName.setTextColor(item.authorColor)
             }
             // Дата рядом со временем внутри бабла: 18.12.26 10:12
             timeView.text = if (item.timestamp > 0)
