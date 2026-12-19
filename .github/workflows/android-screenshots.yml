@@ -29,6 +29,9 @@ jobs:
 
       - name: Emulator image
         run: |
+          SDK=/usr/local/lib/android/sdk
+          export PATH="$(dirname "$(find "$SDK/cmdline-tools" -name sdkmanager | head -1)"):$PATH"
+          export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
           yes | sdkmanager --licenses || true
           sdkmanager --channel=0 "platform-tools" "emulator" "platforms;android-34" "build-tools;34.0.0" "system-images;android-34;google_apis;x86_64"
           echo "y" | avdmanager create avd -n belka -k "system-images;android-34;google_apis;x86_64" --device pixel_5
