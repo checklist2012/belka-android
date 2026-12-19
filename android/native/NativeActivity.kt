@@ -3942,9 +3942,18 @@ class NativeActivity : Activity() {
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val max = (MeasureSpec.getSize(widthMeasureSpec) * .84f).toInt().coerceAtMost(dp(560))
-            message.maxWidth = max
-            replyQuote.maxWidth = max
+            // Все дочерние элементы бабла обязаны влезать в экран: раньше
+            // длинная ссылка/имя файла растягивала карточку за края чата.
+            val available = MeasureSpec.getSize(widthMeasureSpec)
+            val max = (available * .84f).toInt().minus(dp(58)).coerceAtLeast(dp(140)).coerceAtMost(dp(520))
+            listOf(message, replyQuote, fileTitle, fileWarn, voiceLabel, timeView).forEach { view ->
+                view.maxWidth = max
+                view.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED)
+                view.isSingleLine = false
+            }
+            listOf(content, fileCard, voiceRow, reactionRow).forEach { view ->
+                view.layoutParams?.width = max
+            }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
 
@@ -4076,6 +4085,8 @@ class NativeActivity : Activity() {
                     })
                 }
             } else reactionRow.visibility = View.GONE
+            val fileCardData = FileShare.card(item.body)
+            if (fileCardData != null && inviteCode == null) message.visibility = View.GONE
             val voice = parseVoiceMarker(item.body)
             if (voice == null) {
                 voiceRow.visibility = View.GONE
@@ -4107,7 +4118,7 @@ class NativeActivity : Activity() {
                     return
                 }
             }
-            val card = FileShare.card(item.body)
+            val card = fileCardData
             if (card == null) {
                 fileCard.visibility = View.GONE
             } else {
@@ -4157,8 +4168,8 @@ class NativeActivity : Activity() {
         val key = userId * 10 + kind
         val frame = latestFrames[key]
         val focused = expandedUserId == userId && expandedKind == kind
-        val maxPlateHeight = if (focused) 300 else 220
-        val screenW = resources.displayMetrics.widthPixels / resources.displayMetrics.density - 20
+        val maxPlateHeight = if (focused) 430 else 200
+        val screenW = resources.displayMetrics.widthPixels / resources.displayMetrics.density - if (focused) 8f else 20f
         val (plateW, plateH) = if (frame != null && frame.width > 0 && frame.height > 0) {
             val aspect = frame.width.toFloat() / frame.height
             if (aspect >= 1f) {
