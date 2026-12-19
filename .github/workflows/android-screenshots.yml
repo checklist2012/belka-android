@@ -9,7 +9,7 @@ permissions:
 jobs:
   capture:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -26,11 +26,16 @@ jobs:
 
       - name: Run app on emulator and capture
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub VM has no KVM; modern emulator refuses TCG without this.
+          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: 34
           target: google_apis
           arch: x86_64
           profile: pixel_5
+          emulator-boot-timeout: 1200
+          disable-linux-hw-accel: true
           script: |
             adb install -r belka.apk
             adb shell monkey -p space.djparkour.belka -c android.intent.category.LAUNCHER 1
