@@ -2428,13 +2428,20 @@ class NativeActivity : Activity() {
                     conversationActivity[conversationId] = data.optLong("created_at").takeIf { it > 0 }
                         ?: System.currentTimeMillis() / 1000
                     val foreign = data.optLong("user_id") != identity?.id
-                    cachedChatRows.firstOrNull { it.getLong("id") == conversationId }?.let { row ->
-                        // Свои сообщения и сообщения в открытом чате не создают
-                        // непрочитанных — раньше счётчик рос даже на ответах.
-                        row.put("unread", if (here || !foreign) 0 else row.optInt("unread") + 1)
-                    }
                     if (here) {
-                        request({ it.post("/conversations/$conversationId/read", JSONObject()); Unit }) {}
+                        // Открытая беседа прочитана; счётчик не прибавляем —
+                        // сервер считает непрочитанные сам.
+                        request({ it.post("/conversations/$conversationId/read", JSONObject()); Unit }) {
+                            cachedChatRows.firstOrNull { it.getLong("id") == conversationId }?.put("unread", 0)
+                            refreshChatList()
+                        }
+                    } else if (foreign) {
+                        // Пересчитываем список по данным сервера, а не += 1,
+                        // иначе счётчик копит дубли при каждом событии.
+                        request({ (it.get("/conversations") as JSONArray).objects() }) { loaded ->
+                            cachedChatRows = loaded
+                            refreshChatList()
+                        }
                     }
                     refreshChatList()
                     if (!here && foreign) {
