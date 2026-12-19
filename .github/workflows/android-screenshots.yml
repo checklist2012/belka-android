@@ -23,7 +23,8 @@ jobs:
 
       - name: Emulator image
         run: |
-          sdkmanager "platform-tools" "emulator" "platforms;android-35" "build-tools;35.0.0" "system-images;android-34;google_apis;x86_64"
+          yes | sdkmanager --licenses || true
+          sdkmanager --channel=0 "platform-tools" "emulator" "platforms;android-34" "build-tools;34.0.0" "system-images;android-34;google_apis;x86_64"
           echo "y" | avdmanager create avd -n belka -k "system-images;android-34;google_apis;x86_64" --device pixel_5
 
       - name: Download released APK
