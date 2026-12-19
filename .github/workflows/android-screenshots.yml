@@ -38,22 +38,21 @@ jobs:
           disable-linux-hw-accel: true
           script: |
             adb install -r belka.apk
-            # TCG emulation is slow: SystemUI raises an ANR dialog over the app.
-            adb shell am force-stop com.android.systemui || true
+            # Lower resolution makes TCG emulation fast enough to avoid ANRs.
+            adb shell wm size 720x1280
+            adb shell wm density 240
             adb shell settings put global window_animation_scale 0
             adb shell settings put global transition_animation_scale 0
             adb shell settings put global animator_duration_scale 0
             adb shell monkey -p space.djparkour.belka -c android.intent.category.LAUNCHER 1
             sleep 25
             # "Wait" on the ANR dialog (1080x2340) keeps the app in front.
-            adb shell input tap 346 1345 || true
-            sleep 12
+            for i in 1 2 3; do adb shell input tap 231 736 || true; sleep 5; done
             adb exec-out screencap -p > docs/screenshots/android-instance-pick.png
             # Clearnet - quick entry
-            adb shell input tap 540 1310 || true
+            adb shell input tap 360 875 || true
             sleep 20
-            adb shell input tap 346 1345 || true
-            sleep 12
+            for i in 1 2 3; do adb shell input tap 231 736 || true; sleep 5; done
             adb exec-out screencap -p > docs/screenshots/android-login.png
             file docs/screenshots/android-*.png
 
