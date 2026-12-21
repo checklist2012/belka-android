@@ -66,6 +66,7 @@ client is a native app without WebView that handles both the regular internet
 - **Cleanup:** unused call/screen-share reaction code was removed; the downloaded APK is checked to be a newer build of this package (Android's installer additionally enforces the signing certificate).
 - **Version 2.59 (code 82).**
 
+- **People search:** by nickname/name, emoji avatar (“панда” or “panda” finds 🐼) and registration number `#1`, `#2`… — server 2.59 returns matching users with their number.
 ## Screenshots
 
 <table>
