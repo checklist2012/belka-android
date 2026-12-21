@@ -91,8 +91,6 @@ class NativeActivity : Activity() {
     internal var pendingCamera = false
     internal var cameraFront = false
     internal var callLabel: TextView? = null
-    internal var reactionLayer: FrameLayout? = null
-    internal var reactionButtons: View? = null
     internal var ringtone: android.media.MediaPlayer? = null
     internal var notifPlayer: android.media.MediaPlayer? = null
     internal var rtcConfig: JSONObject = JSONObject()
@@ -2008,6 +2006,15 @@ class NativeActivity : Activity() {
                     val hex = digest.digest().joinToString("") { "%02x".format(it) }
                     check(hex.equals(updateLatestSha, ignoreCase = true)) { L10n.t(R.string.belka_str_229) }
                 }
+                // The installer enforces signature equality; additionally make
+                // sure the downloaded file is a newer build of this package.
+                @Suppress("DEPRECATION")
+                val archive = packageManager.getPackageArchiveInfo(dest.absolutePath, 0)
+                @Suppress("DEPRECATION")
+                val currentCode = packageManager.getPackageInfo(packageName, 0).versionCode
+                check(archive != null && archive.packageName == packageName && archive.versionCode > currentCode) {
+                    L10n.t(R.string.belka_str_229)
+                }
                 true
             }
             runOnUiThread {
@@ -2553,10 +2560,6 @@ class NativeActivity : Activity() {
                 if (page == Page.Settings) settingsPage()
                 if (page is Page.Chat) reloadChat()
             }
-            "voice_reaction" -> {
-                if (page == Page.Call && calls?.place?.id == data.optLong("conversation_id")) {
-                }
-            }
             "call_busy" -> toast(data.optString("message"))
             "voice_error", "call_error", "voice_key_error" -> toast(data.optString("message"))
             "message_deleted" -> {
@@ -2682,7 +2685,7 @@ class NativeActivity : Activity() {
         // и состояние медиа требуют полного обновления плиток.
         // voice_speaking должен перерисовывать плитки: без этого флаг говорящего
         // сохранялся в Calls.members, но в интерфейсе никогда не отображался.
-        if (type !in setOf("voice_activity", "voice_reaction",
+        if (type !in setOf("voice_activity",
                 "nickname_changed", "message_reactions", "message")) {
             refreshCallControls()
         }
@@ -3910,20 +3913,6 @@ class NativeActivity : Activity() {
             insets
         }
         frame.addView(content, FrameLayout.LayoutParams(-1, -1))
-        reactionLayer = FrameLayout(this).apply {
-            isClickable = false
-            visibility = View.GONE
-        }.also { frame.addView(it, FrameLayout.LayoutParams(-1, -1)) }
-        reactionButtons = vertical().apply {
-            visibility = View.GONE
-            elevation = dp(6).toFloat()
-            addView(button("❤️") { calls?.reaction("❤️") })
-            addView(button("😂") { calls?.reaction("😂") })
-        }.also { buttons ->
-            frame.addView(buttons, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL).apply {
-                marginEnd = dp(10)
-            })
-        }
         returnButton = if (identity != null && page != Page.Call) button(
             L10n.t(R.string.belka_str_365), primary = true, icon = BelkaIcon.PHONE,
         ) { show(Page.Call, true) }.apply {

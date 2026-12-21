@@ -222,15 +222,35 @@ internal class Connection private constructor(
     }
 
     companion object {
-        // Сервер на роутере отдаёт сертификат от приватного CA «Belka OpenWrt
-        // Local CA» — системный стор Android его не знает, и OkHttp режет TLS
-        // на пробе, из-за чего awaitYgg вечно рестартит здоровую ноду.
-        // Как в десктопе: Ygg-клиенту (proxy != null, ходит только на адрес
-        // роутера, редиректы выключены) разрешаем сертификат этого хоста.
-        private fun trustAllManager(): X509TrustManager = object : X509TrustManager {
-            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
-            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
-            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+        // Default Yggdrasil router uses a private CA, so its exact router
+        // certificate is pinned (same DER as desktop assets/router_certificate.pem).
+        // Every other host/certificate still goes through the system WebPKI
+        // trust store and OkHttp hostname verification.
+        @Volatile private var pinnedRouterDer: ByteArray? = null
+
+        private class PinnedRouterTrustManager(
+            private val system: X509TrustManager,
+            private val pinned: ByteArray?,
+        ) : X509TrustManager {
+            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+                val leaf = chain?.firstOrNull()
+                if (leaf != null && pinned != null && leaf.encoded.contentEquals(pinned)) {
+                    leaf.checkValidity()
+                    return
+                }
+                system.checkServerTrusted(chain, authType)
+            }
+            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) =
+                system.checkClientTrusted(chain, authType)
+            override fun getAcceptedIssuers(): Array<X509Certificate> = system.acceptedIssuers
+        }
+
+        private fun systemTrustManager(): X509TrustManager {
+            val factory = javax.net.ssl.TrustManagerFactory.getInstance(
+                javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm(),
+            )
+            factory.init(null as java.security.KeyStore?)
+            return factory.trustManagers.filterIsInstance<X509TrustManager>().first()
         }
 
         private fun buildClient(proxy: yggsocks.Proxy?, cookies: SessionCookies): OkHttpClient {
@@ -243,10 +263,9 @@ internal class Connection private constructor(
                     if (proxy == null) {
                         builder
                     } else {
-                        val tm = trustAllManager()
+                        val tm = PinnedRouterTrustManager(systemTrustManager(), pinnedRouterDer)
                         val sc = SSLContext.getInstance("TLS").apply { init(null, arrayOf<TrustManager>(tm), null) }
                         builder.sslSocketFactory(sc.socketFactory, tm)
-                            .hostnameVerifier { _, _ -> true }
                     }
                 }
                 .build()
@@ -383,6 +402,11 @@ internal class Connection private constructor(
         }
 
         fun start(context: Context, network: Network, baseUrl: String = network.url): Connection {
+            if (pinnedRouterDer == null) {
+                runCatching {
+                    context.resources.openRawResource(R.raw.router_certificate).use { pinnedRouterDer = it.readBytes() }
+                }
+            }
             val cookies = SessionCookies()
             if (network != Network.YGG) {
                 return Connection(network, null, buildClient(null, cookies), cookies, baseUrl = baseUrl)

@@ -60,6 +60,12 @@ client is a native app without WebView that handles both the regular internet
 - **Thrifty in the Ygg network**: a VAD silence gate and skipping unchanged
   screen/camera frames — a call doesn't push empty air over the mesh channel.
 
+## What's new in 2.59
+- **Yggdrasil TLS pinning:** instead of trusting any certificate, Android verifies the bundled Belka router certificate (the same one used by desktop) for the default Ygg address and uses system WebPKI trust for other hosts; OkHttp hostname verification stays enabled.
+- **Traffic economy:** video is bounded by a continuous byte budget (camera 280 KB/s, screen 240 KB/s) alongside the existing silence VAD gate, static-frame skipping and JPEG limit; call quality stays intact.
+- **Cleanup:** unused call/screen-share reaction code was removed; the downloaded APK is checked to be a newer build of this package (Android's installer additionally enforces the signing certificate).
+- **Version 2.59 (code 82).**
+
 ## Screenshots
 
 <table>

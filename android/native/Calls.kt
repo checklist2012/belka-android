@@ -99,6 +99,32 @@ internal class Calls(
     private var roomVersion = 0L
     private var reconnectAttempts = 0
     @Volatile private var lastYggRestartAt = 0L
+    // Continuous per-kind byte bucket (camera 280 KB/s, screen 240 KB/s):
+    // keeps Yggdrasil upload bounded when the device encodes detailed frames.
+    private val videoBudgetLock = Any()
+    private var camBudgetAt = 0L
+    private var camBudgetTokens = 0f
+    private var scrBudgetAt = 0L
+    private var scrBudgetTokens = 0f
+
+    private fun allowVideoBudget(kind: Int, bytes: Int): Boolean {
+        if (kind != 1 && kind != 2) return true
+        val now = android.os.SystemClock.elapsedRealtime()
+        val rate = if (kind == 1) 280f * 1024f else 240f * 1024f
+        synchronized(videoBudgetLock) {
+            var at = if (kind == 1) camBudgetAt else scrBudgetAt
+            var tokens = if (kind == 1) camBudgetTokens else scrBudgetTokens
+            if (at == 0L) { at = now; tokens = rate }
+            tokens = minOf(rate, tokens + (now - at) / 1000f * rate)
+            at = now
+            if (tokens >= bytes) tokens -= bytes else {
+                if (kind == 1) { camBudgetAt = at; camBudgetTokens = tokens } else { scrBudgetAt = at; scrBudgetTokens = tokens }
+                return false
+            }
+            if (kind == 1) { camBudgetAt = at; camBudgetTokens = tokens } else { scrBudgetAt = at; scrBudgetTokens = tokens }
+            return true
+        }
+    }
 
     fun connect() {
         if (closed) return
@@ -251,12 +277,6 @@ internal class Calls(
         }
         val delay = minOf(300L * reconnectAttempts, 4000L)
         main.postDelayed({ if (!closed && socket === ws) connect() }, delay)
-    }
-
-    /** Перископ-реакции: лёгкое событие без записи в БД. */
-    fun reaction(emoji: String) {
-        val room = place?.id ?: return
-        command("voice_reaction", room, obj("emoji" to emoji))
     }
 
     private fun command(type: String, id: Long, extra: JSONObject = obj()): Boolean =
@@ -416,6 +436,7 @@ internal class Calls(
         val channel = media ?: return
         val room = place?.id ?: return
         if (!mediaReady || jpeg.isEmpty() || jpeg.size > 55 * 1024) return
+        if (!allowVideoBudget(kind, jpeg.size)) return
         for (id in activeParticipants) {
             val key = keys[id] ?: continue
             // Один битый ключ/пир не должен ронять сендер-поток камеры/экрана
