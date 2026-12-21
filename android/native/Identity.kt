@@ -57,11 +57,17 @@ private fun fixedCoordinate(value: BigInteger): ByteArray {
 }
 
 internal object EncryptedBlob {
-    fun seal(kind: String, data: ByteArray): Pair<String, ByteArray> {
+    fun newKey(): String {
         val key = bytes(32)
+        return try { b64(key) } finally { key.fill(0) }
+    }
+
+    fun seal(kind: String, data: ByteArray, encodedKey: String = newKey()): Pair<String, ByteArray> {
+        val key = decode(encodedKey)
         val nonce = bytes(12)
         return try {
-            b64(key) to (nonce + aes(Cipher.ENCRYPT_MODE, key, nonce, data, "blob-v1", kind))
+            require(key.size == 32)
+            encodedKey to (nonce + aes(Cipher.ENCRYPT_MODE, key, nonce, data, "blob-v1", kind))
         } finally { key.fill(0) }
     }
 

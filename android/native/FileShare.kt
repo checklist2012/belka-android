@@ -1,114 +1,69 @@
 package space.djparkour.belka
 
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.MultipartBody
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.asRequestBody
-import okio.buffer
 import org.json.JSONObject
+import java.io.DataInputStream
 import java.io.File
-import java.net.Proxy
-import java.util.concurrent.TimeUnit
+import java.io.InterruptedIOException
 
-/**
- * Отправка файлов только через GoFile — публичный файлообменник без регистрации.
- *
- * Для загрузки используется отдельный клиент с Proxy.NO_PROXY: файлы идут
- * в обычный интернет мимо Yggdrasil/SOCKS5-прокси, которым пользуется сам
- * чат. Без этого на YGG-инстансе заливка уходила бы в сеть Ygg, где GoFile
- * недоступен, и прикрепление файла никогда не завершалось.
- *
- * Файл не шифруется сквозным шифрованием Belka и доступен по ссылке —
- * пользователь подтверждает это до выбора файла.
- */
 internal object FileShare {
-    data class Uploaded(val url: String, val provider: String)
+    private const val CHUNK = 512 * 1024
+    const val MAX_BYTES = 100L * 1024 * 1024
 
-    data class Card(val url: String, val name: String, val sizeText: String, val previewable: Boolean)
+    data class Attachment(val id: Long, val name: String, val size: Long, val key: String) {
+        fun marker() = obj("belka-file-v1" to id, "name" to name, "size" to size, "key" to key)
+    }
 
-    private const val PROVIDER = "gofile"
-    private const val API = "https://api.gofile.io/servers"
+    data class Card(
+        val url: String, val name: String, val sizeText: String, val previewable: Boolean,
+        val encrypted: Attachment? = null,
+    )
 
-    /** Тело запроса, которое сообщает прогресс заливки в UI. */
-    private class CountingBody(
-        private val delegate: okhttp3.RequestBody,
-        private val onProgress: (Float) -> Unit,
-    ) : okhttp3.RequestBody() {
-        override fun contentType() = delegate.contentType()
-        override fun contentLength() = delegate.contentLength()
-        override fun writeTo(sink: okio.BufferedSink) {
-            val total = contentLength()
-            val counting = object : okio.ForwardingSink(sink) {
-                private var written = 0L
-                override fun write(source: okio.Buffer, byteCount: Long) {
-                    super.write(source, byteCount)
-                    written += byteCount
-                    if (total > 0) onProgress(written.toFloat() / total)
+    private fun safeName(name: String): String {
+        return name.take(255).replace(Regex("""[\\/\p{Cntrl}]"""), "_").ifBlank { "file" }
+    }
+
+    fun cancel(api: Connection, id: Long) {
+        runCatching { api.delete("/attachments/$id") }
+    }
+
+    fun upload(
+        api: Connection, room: Long, file: File, displayName: String, current: () -> Boolean,
+    ): Attachment {
+        val size = file.length()
+        require(size in 0L..MAX_BYTES)
+        val key = EncryptedBlob.newKey()
+        val response = api.post("/conversations/$room/attachments", obj("size" to size)) as JSONObject
+        val id = response.getLong("id")
+        require(id > 0)
+        try {
+            DataInputStream(file.inputStream()).use { input ->
+                val count = ((size + CHUNK - 1) / CHUNK).coerceAtLeast(1).toInt()
+                for (index in 0 until count) {
+                    if (!current()) throw InterruptedIOException()
+                    val bytes = ByteArray(minOf(CHUNK.toLong(), size - index.toLong() * CHUNK).toInt())
+                    input.readFully(bytes)
+                    val (_, packet) = EncryptedBlob.seal("attachment:$index", bytes, key)
+                    api.putBytes("/attachments/$id/$index", packet)
                 }
             }
-            val buffered = counting.buffer()
-            delegate.writeTo(buffered)
-            buffered.flush()
+            return Attachment(id, safeName(displayName), size, key)
+        } catch (error: Exception) {
+            cancel(api, id)
+            throw error
         }
     }
 
-    // Публичный интернет, а не Ygg: важно сохранить Proxy.NO_PROXY.
-    private val client = OkHttpClient.Builder()
-        .proxy(Proxy.NO_PROXY)
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .writeTimeout(20, TimeUnit.SECONDS)
-        .callTimeout(180, TimeUnit.SECONDS)
-        .followRedirects(false)
-        .build()
-
-    private fun textReply(request: Request): String {
-        client.newCall(request).execute().use { reply ->
-            val text = reply.body?.string().orEmpty()
-            if (!reply.isSuccessful) {
-                throw IllegalStateException(text.ifBlank { L10n.t(R.string.belka_fmt_001, reply.code) })
-            }
-            return text.trim()
-        }
-    }
-
-    /** Быстрая проверка: GoFile доступен, если пришёл любой HTTP-ответ. */
-    private fun gofileAvailable(): Boolean = runCatching {
-        client.newCall(Request.Builder().url(API).head().build()).execute().use { reply ->
-            reply.code in 100..599
-        }
-    }.getOrDefault(false)
-
-    fun upload(file: File, displayName: String, mime: String?, status: (String) -> Unit): Uploaded {
-        status(L10n.t(R.string.belka_fmt_035, PROVIDER))
-        if (!gofileAvailable()) throw IllegalStateException(L10n.t(R.string.belka_str_008))
-
-        // Прогресс показываем только при смене процента, чтобы не дёргать UI.
-        var lastPct = -1
-        val onProgress: (Float) -> Unit = { fraction ->
-            val pct = (fraction * 100).toInt()
-            if (pct != lastPct) {
-                lastPct = pct
-                status(L10n.t(R.string.belka_fmt_036, PROVIDER, pct))
+    fun download(api: Connection, info: Attachment, file: File, current: () -> Boolean) {
+        file.outputStream().use { output ->
+            val count = ((info.size + CHUNK - 1) / CHUNK).coerceAtLeast(1).toInt()
+            for (index in 0 until count) {
+                if (!current()) throw InterruptedIOException()
+                val length = minOf(CHUNK.toLong(), info.size - index.toLong() * CHUNK).toInt()
+                val packet = api.getBytes("/attachments/${info.id}/$index", length + 28)
+                require(packet.size == length + 28)
+                output.write(EncryptedBlob.open("attachment:$index", info.key, packet))
             }
         }
-        return Uploaded(uploadGofile(file, displayName, mime, onProgress), PROVIDER)
-    }
-
-    private fun uploadGofile(file: File, name: String, mime: String?, onProgress: (Float) -> Unit): String {
-        val servers = JSONObject(textReply(Request.Builder().url(API).get().build()))
-        val server = servers.optJSONObject("data")?.optJSONArray("servers")?.optJSONObject(0)
-            ?.optString("name")?.takeIf { it.matches(Regex("[a-zA-Z0-9-]{1,63}")) }
-            ?: throw IllegalStateException(L10n.t(R.string.belka_str_010))
-        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("file", name, CountingBody(file.asRequestBody(mime?.toMediaTypeOrNull()), onProgress))
-            .build()
-        val reply = JSONObject(textReply(Request.Builder().url("https://$server.gofile.io/contents/uploadfile").post(body).build()))
-        return reply.optJSONObject("data")?.optString("downloadPage")?.takeIf {
-            it.startsWith("https://") && isGofile(it) && java.net.URI(it).userInfo == null
-        }
-            ?: throw IllegalStateException(L10n.t(R.string.belka_str_011))
     }
 
     private fun isGofile(url: String): Boolean {
@@ -128,6 +83,16 @@ internal object FileShare {
 
     /** Карточка файла: наша строка «📎 Файл: …» либо ссылка на GoFile. */
     fun card(text: String): Card? {
+        if (text.trimStart().startsWith('{')) {
+            runCatching {
+                val value = JSONObject(text)
+                val id = value.getLong("belka-file-v1")
+                val size = value.getLong("size")
+                require(id > 0 && size in 0L..MAX_BYTES)
+                val info = Attachment(id, safeName(value.getString("name")), size, value.getString("key"))
+                return Card("", info.name, sizeText(size), false, info)
+            }
+        }
         val url = Regex("""https?://[^\s<>]+""").find(text)?.value?.trimEnd('.', ',', ')') ?: return null
         val marker = text.lineSequence().firstOrNull { it.startsWith("📎") }
         if (marker == null && !isGofile(url)) return null
@@ -139,13 +104,11 @@ internal object FileShare {
         return Card(url, name, sizeText, previewable(url))
     }
 
-    fun messageText(displayName: String, size: Long, url: String): String {
-        val sizeText = when {
+    private fun sizeText(size: Long): String =
+        when {
             size >= 1024L * 1024 * 1024 -> L10n.t(R.string.belka_fmt_903, "%.1f".format(size / 1073741824.0))
             size >= 1024 * 1024 -> L10n.t(R.string.belka_fmt_904, "%.1f".format(size / 1048576.0))
             size >= 1024 -> L10n.t(R.string.belka_fmt_002, size / 1024)
             else -> L10n.t(R.string.belka_fmt_037, size)
         }
-        return L10n.t(R.string.belka_fmt_038, displayName, sizeText, url)
-    }
 }

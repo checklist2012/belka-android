@@ -75,6 +75,8 @@ class NativeActivity : Activity() {
     internal var network = Network.CLEAR
     @Volatile internal var serial = 0L
     @Volatile private var attachmentRevision = 0L
+    private var attachmentPicker: Pair<Long, Long>? = null
+    private var attachmentDestination: Triple<Long, Long, FileShare.Attachment>? = null
     @Volatile internal var page: Page = Page.Login
     internal val history = ArrayDeque<Page>()
     internal var incoming: AlertDialog? = null
@@ -363,6 +365,9 @@ class NativeActivity : Activity() {
         }
         connection = null
         identity = null
+        stopVoicePlayer()
+        voiceCache.clear()
+        listenedVoices.clear()
         history.clear()
         page = Page.Login
         val attempt = ++serial
@@ -1680,11 +1685,12 @@ class NativeActivity : Activity() {
                 type = "*/*"
                 addCategory(Intent.CATEGORY_OPENABLE)
             }
-            runCatching { startActivityForResult(intent, 21) }.onFailure { toast(L10n.t(R.string.belka_str_210)) }
+            attachmentPicker = serial to attachmentRevision
+            runCatching { startActivityForResult(intent, 21) }.onFailure {
+                attachmentPicker = null
+                toast(L10n.t(R.string.belka_str_210))
+            }
         }
-        // Прикрепление показываем в обеих сетях: на Yggdrasil заливка идёт
-        // обычным интернетом устройства мимо ноды и может не заработать —
-        // тогда FileShare честно скажет, что файлообменники недоступны.
         compose.addView(attach, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(8) })
         // Голосовое сообщение — только личка: сервер не принимает их в группы/каналы.
         val voiceButton = iconButton(BelkaIcon.MIC, L10n.t(R.string.belka_str_211)) { startVoiceRecord() }
@@ -2116,11 +2122,13 @@ class NativeActivity : Activity() {
             return
         }
         val revision = attachmentRevision
+        val session = serial
         val key = JSONObject(item.body).optString("key")
         request({
             val bytes = it.getBytes("/voice-messages/$id")
             if (key.isEmpty()) bytes else EncryptedBlob.open("voice", key, bytes)
         }, onError = {
+            if (revision != attachmentRevision || session != serial) return@request
             if (!own && it is RequestFailure && it.status == 404) {
                 listenedVoices.add(id)
                 if (buttonView.tag as? Long == id) {
@@ -2130,7 +2138,7 @@ class NativeActivity : Activity() {
             }
             toast(L10n.t(R.string.belka_str_232))
         }) { bytes ->
-            if (revision != attachmentRevision) return@request
+            if (revision != attachmentRevision || session != serial) return@request
             voiceCache[id] = bytes
             // Кэш голосовых в RAM не бездонный: держим только последние записи.
             if (voiceCache.size > 12) voiceCache.keys.filter { it != id }.take(voiceCache.size - 12)
@@ -3548,29 +3556,21 @@ class NativeActivity : Activity() {
         }
     }
 
-    internal fun sharePickedFile(uri: Uri) {
-        confirmDialog(
-            L10n.t(R.string.belka_str_373),
-            L10n.t(R.string.belka_str_374),
-        ) { sharePickedFileAfterWarning(uri) }
-    }
-
-    private fun sharePickedFileAfterWarning(uri: Uri) {
+    private fun sharePickedFile(uri: Uri) {
         val active = page as? Page.Chat ?: return
         val account = identity ?: return
         val api = connection ?: return
         val placeId = active.place.id
         val revision = attachmentRevision
         val session = serial
-        val maxBytes = 1024L * 1024 * 1024
         fun current(): Boolean = attachmentRevision == revision && serial == session &&
             connection === api && identity === account &&
             (page as? Page.Chat)?.place?.id == placeId
         attachmentWorker.execute {
             if (!current()) return@execute
             var displayName = L10n.t(R.string.belka_str_358)
-            var mime: String? = null
             var staged: File? = null
+            var uploaded: FileShare.Attachment? = null
             try {
                 val copied = File.createTempFile("share-", ".tmp", cacheDir)
                 staged = copied
@@ -3580,7 +3580,6 @@ class NativeActivity : Activity() {
                         cursor.getString(nameIndex)?.takeIf(String::isNotBlank)?.let { displayName = it }
                     }
                 }
-                mime = contentResolver.getType(uri)
                 contentResolver.openInputStream(uri)?.use { input ->
                     copied.outputStream().use { output ->
                         val buffer = ByteArray(64 * 1024)
@@ -3590,47 +3589,80 @@ class NativeActivity : Activity() {
                             val read = input.read(buffer)
                             if (read < 0) break
                             total += read
-                            if (total > maxBytes) throw java.io.IOException(L10n.t(R.string.belka_str_360))
+                            if (total > FileShare.MAX_BYTES) throw java.io.IOException(L10n.t(R.string.belka_str_360))
                             output.write(buffer, 0, read)
                         }
                     }
                 } ?: error(L10n.t(R.string.belka_str_359))
                 if (!current()) return@execute
                 runOnUiThread { toast(L10n.t(R.string.belka_str_361)) }
-                val uploaded = runCatching {
-                    FileShare.upload(copied, displayName, mime) { status ->
-                        if (!current()) throw java.io.InterruptedIOException()
-                        runOnUiThread { if (current()) toast(status) }
-                    }
-                }.getOrElse { error ->
-                    runOnUiThread { if (current()) toast(error.message ?: L10n.t(R.string.belka_str_363)) }
-                    return@execute
-                }
-                // Контекст операции неизменяем: поздний результат не должен
-                // уйти в другую комнату или под другим аккаунтом.
+                val info = FileShare.upload(api, placeId, copied, displayName, ::current)
+                uploaded = info
                 if (!current()) return@execute
-                val text = FileShare.messageText(displayName, copied.length(), uploaded.url)
-                runCatching {
-                    val keys = api.get("/conversations/$placeId/keys") as JSONArray
-                    if (!current()) return@execute
-                    api.post("/conversations/$placeId/messages", obj("payload" to account.encrypt(placeId, text, keys)))
-                }.onSuccess {
-                    runOnUiThread {
-                        if (current()) reloadChat()
-                    }
-                }.onFailure { error -> runOnUiThread { toast(error.message) } }
+                val keys = api.get("/conversations/$placeId/keys") as JSONArray
+                val payload = account.encrypt(placeId, info.marker().toString(), keys)
+                if (!current()) return@execute
+                api.post("/conversations/$placeId/messages", obj("payload" to payload, "attachment_id" to info.id))
+                uploaded = null
+                runOnUiThread { if (current()) reloadChat() }
             } catch (error: Exception) {
                 runOnUiThread { if (current()) toast(error.message ?: L10n.t(R.string.belka_str_359)) }
             } finally {
+                uploaded?.let { FileShare.cancel(api, it.id) }
                 staged?.delete()
             }
         }
     }
 
+    private fun chooseAttachmentDestination(info: FileShare.Attachment) {
+        attachmentDestination = Triple(serial, attachmentRevision, info)
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            type = "application/octet-stream"
+            addCategory(Intent.CATEGORY_OPENABLE)
+            putExtra(Intent.EXTRA_TITLE, info.name)
+        }
+        runCatching { startActivityForResult(intent, 22) }.onFailure {
+            attachmentDestination = null
+            toast(L10n.t(R.string.belka_str_371))
+        }
+    }
+
+    private fun saveAttachment(uri: Uri, destination: Triple<Long, Long, FileShare.Attachment>) {
+        val (session, revision, info) = destination
+        val api = connection ?: return
+        fun current() = serial == session && attachmentRevision == revision && connection === api
+        attachmentWorker.execute {
+            if (!current()) return@execute
+            var staged: File? = null
+            try {
+                val file = File.createTempFile("attachment-", ".tmp", cacheDir)
+                staged = file
+                FileShare.download(api, info, file, ::current)
+                if (!current()) return@execute
+                contentResolver.openOutputStream(uri, "wt")?.use { output ->
+                    file.inputStream().use { input -> input.copyTo(output) }
+                } ?: error(L10n.t(R.string.belka_str_371))
+            } catch (error: Exception) {
+                runOnUiThread { if (current()) toast(error.message ?: L10n.t(R.string.belka_str_371)) }
+            } finally { staged?.delete() }
+        }
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 21 && resultCode == RESULT_OK) {
-            data?.data?.let(::sharePickedFile)
+        if (requestCode == 21) {
+            val picker = attachmentPicker
+            attachmentPicker = null
+            if (resultCode == RESULT_OK && picker == (serial to attachmentRevision)) {
+                data?.data?.let(::sharePickedFile)
+            }
+        }
+        if (requestCode == 22) {
+            val destination = attachmentDestination
+            attachmentDestination = null
+            if (resultCode == RESULT_OK && destination != null) {
+                data?.data?.let { saveAttachment(it, destination) }
+            }
         }
         if (requestCode == 13 && resultCode == RESULT_OK && data != null && calls?.place != null) {
             stopScreen()
@@ -4280,8 +4312,16 @@ class NativeActivity : Activity() {
             replyQuote.setOnClickListener { _ ->
                 item.replyToId?.let(::scrollToMessage)
             }
-            message.text = item.body
-            val inviteCode = inviteCodeRegex.find(item.body)?.groupValues?.getOrNull(1)
+            val fileCardData = FileShare.card(item.body)
+            val encryptedFile = fileCardData?.encrypted
+            val voice = parseVoiceMarker(item.body)
+            message.text = when {
+                encryptedFile != null -> "📎 ${encryptedFile.name}"
+                voice != null -> ""
+                else -> item.body
+            }
+            val inviteCode = if (encryptedFile == null && voice == null)
+                inviteCodeRegex.find(item.body)?.groupValues?.getOrNull(1) else null
             if (inviteCode != null) {
                 message.visibility = View.GONE
                 inviteButton.visibility = View.VISIBLE
@@ -4295,7 +4335,7 @@ class NativeActivity : Activity() {
             val onLongMessage: (View) -> Boolean = { _ ->
                 val actions = mutableListOf<Pair<String, () -> Unit>>()
                 val body = item.body.trim()
-                if (item.id > 0 && !body.startsWith("{\"belka-voice\"") && !body.startsWith("📎")) {
+                if (item.id > 0 && voice == null && encryptedFile == null && !body.startsWith("📎")) {
                     actions += L10n.t(R.string.belka_str_reply) to {
                         replyTarget = item
                         replyBannerView?.text = "↪ ${item.author}: ${item.body.take(120)}"
@@ -4303,7 +4343,7 @@ class NativeActivity : Activity() {
                         messageView?.post { messageView?.setSelection(messageAdapter?.count?.minus(1) ?: 0) }
                     }
                 }
-                if (!body.startsWith("{\"belka-voice\"") && !body.startsWith("📎")) {
+                if (voice == null && encryptedFile == null && !body.startsWith("📎")) {
                     actions += L10n.t(R.string.belka_str_copy) to {
                         val cm = getSystemService(ClipboardManager::class.java)
                         cm?.setPrimaryClip(ClipData.newPlainText("Belka", item.body))
@@ -4371,15 +4411,12 @@ class NativeActivity : Activity() {
                     })
                 }
             } else reactionRow.visibility = View.GONE
-            val fileCardData = FileShare.card(item.body)
-            if (fileCardData != null && inviteCode == null) message.visibility = View.GONE
-            val voice = parseVoiceMarker(item.body)
             if (voice == null) {
                 voiceRow.visibility = View.GONE
                 voicePlay.tag?.let { voiceButtons.remove(it as? Long ?: -1L) }
                 voicePlay.tag = null
                 voicePlay.isEnabled = true
-                message.visibility = if (inviteCode != null) View.GONE else View.VISIBLE
+                message.visibility = if (inviteCode != null || fileCardData != null) View.GONE else View.VISIBLE
             } else {
                 val (voiceId, voiceDur) = voice
                 message.visibility = View.GONE
@@ -4417,7 +4454,8 @@ class NativeActivity : Activity() {
                         .onFailure { toast(L10n.t(R.string.belka_str_370)) }
                 }
                 fileDownload.setOnClickListener {
-                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(card.url))) }
+                    if (encryptedFile != null) chooseAttachmentDestination(encryptedFile)
+                    else runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(card.url))) }
                         .onFailure { toast(L10n.t(R.string.belka_str_371)) }
                 }
             }

@@ -364,7 +364,7 @@
     <string name="belka_str_357">Основная камера</string>
     <string name="belka_str_358">файл</string>
     <string name="belka_str_359">Не удалось прочитать файл</string>
-    <string name="belka_str_360">Файл больше 1 ГБ — такой не уйдёт ни на один сервис</string>
+    <string name="belka_str_360">Вложения — до 100 МиБ</string>
     <string name="belka_str_361">Выбираем самый быстрый файлообменник…</string>
     <string name="belka_str_362">Нет соединения</string>
     <string name="belka_str_363">Не удалось отправить файл</string>

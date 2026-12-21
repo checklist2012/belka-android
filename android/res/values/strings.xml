@@ -364,7 +364,7 @@
     <string name="belka_str_357">Main camera</string>
     <string name="belka_str_358">file</string>
     <string name="belka_str_359">Couldn\'t read the file</string>
-    <string name="belka_str_360">File is over 1 GB — no service will take it</string>
+    <string name="belka_str_360">Attachments are limited to 100 MiB</string>
     <string name="belka_str_361">Picking the fastest file host…</string>
     <string name="belka_str_362">No connection</string>
     <string name="belka_str_363">Couldn\'t send the file</string>

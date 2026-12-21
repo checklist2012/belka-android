@@ -364,7 +364,7 @@
     <string name="belka_str_357">主摄像头</string>
     <string name="belka_str_358">文件</string>
     <string name="belka_str_359">无法读取文件</string>
-    <string name="belka_str_360">文件大于 1 GB——任何服务都不会接收</string>
+    <string name="belka_str_360">附件大小上限为 100 MiB</string>
     <string name="belka_str_361">正在选择最快的网盘…</string>
     <string name="belka_str_362">无连接</string>
     <string name="belka_str_363">无法发送文件</string>
