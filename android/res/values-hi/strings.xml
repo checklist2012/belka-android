@@ -364,7 +364,7 @@
     <string name="belka_str_357">मुख्य कैमरा</string>
     <string name="belka_str_358">फ़ाइल</string>
     <string name="belka_str_359">फ़ाइल पढ़ी नहीं गई</string>
-    <string name="belka_str_360">अटैचमेंट की सीमा 100 MiB है</string>
+    <string name="belka_str_360">फ़ाइल 1 GB से बड़ी है — कोई सेवा नहीं लेगी</string>
     <string name="belka_str_361">सबसे तेज़ फ़ाइल होस्ट चुना जा रहा है…</string>
     <string name="belka_str_362">कोई कनेक्शन नहीं</string>
     <string name="belka_str_363">फ़ाइल नहीं भेजी गई</string>

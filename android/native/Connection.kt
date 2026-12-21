@@ -131,20 +131,10 @@ internal class Connection private constructor(
     }
 
     /// Сырые байты по пути (скачивание голосового; сервер удаляет после прослушивания всеми).
-    fun putBytes(path: String, bytes: ByteArray) {
-        val request = Request.Builder().url(baseUrl + path)
-            .put(bytes.toRequestBody("application/vnd.belka.encrypted".toMediaType())).build()
-        client.newCall(request).execute().use { reply ->
-            if (!reply.isSuccessful) throw RequestFailure(reply.code, L10n.t(R.string.belka_fmt_001, reply.code))
-        }
-    }
-
-    fun getBytes(path: String, maxBytes: Int = 1_000_028): ByteArray {
+    fun getBytes(path: String): ByteArray {
         return client.newCall(Request.Builder().url(baseUrl + path).build()).execute().use { reply ->
             if (!reply.isSuccessful) throw RequestFailure(reply.code, L10n.t(R.string.belka_str_007))
-            val source = reply.body?.source() ?: return@use ByteArray(0)
-            if (source.request(maxBytes.toLong() + 1)) throw IOException("Response exceeded size limit")
-            source.readByteArray()
+            reply.body?.bytes() ?: ByteArray(0)
         }
     }
 
