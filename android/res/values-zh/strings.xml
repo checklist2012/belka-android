@@ -519,4 +519,10 @@
     <string name="belka_accent_teal">青色</string>
     <string name="belka_accent_lime">青柠绿</string>
     <string name="belka_accent_orange">CS 1.6 琥珀</string>
+    <string name="belka_str_leave_server">离开服务器</string>
+    <string name="belka_fmt_leave_server">离开服务器“%1$s”？在再次被邀请前，你将无法看到其频道和消息。</string>
+    <string name="belka_str_left_server">你已离开服务器</string>
+    <string name="belka_str_role_color_hint">可选颜色，格式为 #rrggbb；选择色块或留空。</string>
+    <string name="belka_str_role_rank">等级（越高权限越大）</string>
+    <string name="belka_str_role_rank_hint">0–99，必须低于你的等级</string>
 </resources>

@@ -906,6 +906,19 @@ class NativeActivity : Activity() {
                     }
                 }.apply { styleDangerButton(this) })
             }
+            if (ownerId != identity?.id) {
+                tools.addView(button(L10n.t(R.string.belka_str_leave_server)) {
+                    confirmDialog(
+                        L10n.t(R.string.belka_str_leave_server),
+                        L10n.t(R.string.belka_fmt_leave_server, active.name),
+                    ) {
+                        request({ it.post("/servers/${active.id}/leave", JSONObject()); Unit }) {
+                            toast(L10n.t(R.string.belka_str_left_server))
+                            show(Page.Directory(L10n.t(R.string.belka_str_094)), true)
+                        }
+                    }
+                }.apply { styleDangerButton(this) })
+            }
 
             rows(list, channels.map {
                 val voice = it.getString("kind") == "voice"
@@ -1041,6 +1054,14 @@ class NativeActivity : Activity() {
             swatches.addView(dot, LinearLayout.LayoutParams(dp(34), dp(34)).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) })
         }
         content.addView(swatches)
+        content.addView(text(L10n.t(R.string.belka_str_role_color_hint), 11, BelkaStyle.muted))
+        content.addView(sectionLabel(L10n.t(R.string.belka_str_role_rank)).apply { setPadding(0, dp(8), 0, dp(4)) })
+        val rank = input(L10n.t(R.string.belka_str_role_rank_hint)).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(((role?.optInt("rank")?.takeIf { it in 0..99 } ?: 1)).toString())
+            setSingleLine()
+        }
+        content.addView(rank)
         content.addView(sectionLabel(L10n.t(R.string.belka_str_138)).apply { setPadding(0, dp(8), 0, dp(4)) })
         val boxes = linkedMapOf<String, CheckBox>()
         val existing = role?.optJSONObject("permissions") ?: JSONObject()
@@ -1066,12 +1087,11 @@ class NativeActivity : Activity() {
             if (roleName.isBlank()) { name.error = L10n.t(R.string.belka_str_126); return@setOnClickListener }
             val permissions = JSONObject()
             for ((key, box) in boxes) permissions.put(key, box.isChecked)
+            val rankValue = rank.text.toString().toIntOrNull()?.coerceIn(0, 99) ?: 1
             val body = obj(
                 "name" to roleName,
                 "color" to color.text.toString().trim(),
-                // Rank is an internal permission-hierarchy field, not a user-facing
-                // setting. Keep an existing rank; give new roles the default level.
-                "rank" to (role?.optInt("rank")?.takeIf { it in 0..99 } ?: 1),
+                "rank" to rankValue,
                 "permissions" to permissions,
             )
             request({
@@ -2504,6 +2524,51 @@ class NativeActivity : Activity() {
                 } else if (currentPage is Page.Directory) {
                     show(currentPage)
                 }
+            }
+            "server_membership_changed" -> {
+                val serverId = data.optLong("server_id")
+                val removed = data.optJSONArray("removed_channels")
+                val removedIds = (0 until (removed?.length() ?: 0)).mapNotNull { removed?.optLong(it) }.toSet()
+                val place = calls?.place
+                if (place?.server == serverId && (removedIds.isEmpty() || place.id in removedIds)) {
+                    calls?.hangup()
+                }
+                val currentPage = page
+                when {
+                    currentPage is Page.Server && currentPage.id == serverId -> {
+                        toast(L10n.t(R.string.belka_str_left_server))
+                        show(Page.Directory(L10n.t(R.string.belka_str_094)), true)
+                    }
+                    currentPage is Page.Members && currentPage.id == serverId ->
+                        show(Page.Directory(L10n.t(R.string.belka_str_094)), true)
+                    currentPage is Page.Chat && currentPage.place.server == serverId
+                        && (removedIds.isEmpty() || currentPage.place.id in removedIds) ->
+                        show(Page.Directory(L10n.t(R.string.belka_str_094)), true)
+                }
+            }
+            "server_roster_changed" -> {
+                val serverId = data.optLong("server_id")
+                val currentPage = page
+                if (currentPage is Page.Server && currentPage.id == serverId) show(currentPage)
+                if (currentPage is Page.Members && currentPage.id == serverId) show(currentPage)
+            }
+            "channel_created" -> {
+                val serverId = data.optLong("server_id")
+                if ((page as? Page.Server)?.id == serverId) show(page)
+            }
+            "channel_deleted" -> {
+                val serverId = data.optLong("server_id")
+                val channelId = data.optLong("id")
+                val currentPage = page
+                if (currentPage is Page.Server && currentPage.id == serverId) show(currentPage)
+                else if (currentPage is Page.Chat && currentPage.place.id == channelId) {
+                    show(Page.Directory(L10n.t(R.string.belka_str_094)), true)
+                }
+                if (calls?.place?.id == channelId) calls?.hangup()
+            }
+            "member_role_changed" -> {
+                val serverId = data.optLong("server_id")
+                if ((page as? Page.Members)?.id == serverId) show(page)
             }
             "voice_signal" -> {
                 val signal = data.optJSONObject("signal") ?: JSONObject()

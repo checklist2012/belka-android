@@ -519,4 +519,10 @@
     <string name="belka_accent_teal">Teal</string>
     <string name="belka_accent_lime">Lime</string>
     <string name="belka_accent_orange">CS 1.6 amber</string>
+    <string name="belka_str_leave_server">Leave server</string>
+    <string name="belka_fmt_leave_server">Leave server “%1$s”? You will no longer see its channels and messages until you are invited again.</string>
+    <string name="belka_str_left_server">You left the server</string>
+    <string name="belka_str_role_color_hint">Optional color in #rrggbb format; choose a swatch or leave empty.</string>
+    <string name="belka_str_role_rank">Rank (higher means more authority)</string>
+    <string name="belka_str_role_rank_hint">0–99, lower than your own rank</string>
 </resources>

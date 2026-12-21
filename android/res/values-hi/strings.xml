@@ -519,4 +519,10 @@
     <string name="belka_accent_teal">टील</string>
     <string name="belka_accent_lime">लाइम</string>
     <string name="belka_accent_orange">CS 1.6 एम्बर</string>
+    <string name="belka_str_leave_server">सर्वर छोड़ें</string>
+    <string name="belka_fmt_leave_server">सर्वर “%1$s” छोड़ें? दोबारा आमंत्रित होने तक आपको इसके चैनल और संदेश नहीं दिखेंगे।</string>
+    <string name="belka_str_left_server">आपने सर्वर छोड़ दिया</string>
+    <string name="belka_str_role_color_hint">#rrggbb प्रारूप में वैकल्पिक रंग; स्वैच चुनें या खाली छोड़ें।</string>
+    <string name="belka_str_role_rank">रैंक (अधिक का अर्थ अधिक अधिकार)</string>
+    <string name="belka_str_role_rank_hint">0–99, आपकी रैंक से कम</string>
 </resources>
