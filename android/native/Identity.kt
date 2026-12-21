@@ -56,6 +56,25 @@ private fun fixedCoordinate(value: BigInteger): ByteArray {
     else ByteArray(32 - raw.size) + raw
 }
 
+internal object EncryptedBlob {
+    fun seal(kind: String, data: ByteArray): Pair<String, ByteArray> {
+        val key = bytes(32)
+        val nonce = bytes(12)
+        return try {
+            b64(key) to (nonce + aes(Cipher.ENCRYPT_MODE, key, nonce, data, "blob-v1", kind))
+        } finally { key.fill(0) }
+    }
+
+    fun open(kind: String, encodedKey: String, packet: ByteArray): ByteArray {
+        val key = decode(encodedKey)
+        return try {
+            require(key.size == 32 && packet.size >= 28)
+            aes(Cipher.DECRYPT_MODE, key, packet.copyOfRange(0, 12),
+                packet.copyOfRange(12, packet.size), "blob-v1", kind)
+        } finally { key.fill(0) }
+    }
+}
+
 internal class Identity(
     val id: Long, val username: String, private val publicKey: String,
     private val secret: PrivateKey, private val pins: SharedPreferences,

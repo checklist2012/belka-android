@@ -1829,12 +1829,14 @@ class NativeActivity : Activity() {
         }
         val room = place.id
         request({ api ->
-            val voiceId = api.uploadVoice(bytes, room, dur, mime)
+            val (key, packet) = EncryptedBlob.seal("voice", bytes)
+            val voiceId = api.uploadVoice(packet, room, dur)
             val keys = api.get("/conversations/$room/keys") as JSONArray
+            val marker = obj("belka-voice" to voiceId, "dur" to dur, "key" to key, "mime" to mime)
             api.post(
                 "/conversations/$room/messages",
                 obj(
-                    "payload" to person.encrypt(room, "{\"belka-voice\":$voiceId,\"dur\":$dur}", keys),
+                    "payload" to person.encrypt(room, marker.toString(), keys),
                     // Сервер по этому полю привязывает голосовое к сообщению и
                     // удалит само сообщение после прослушивания.
                     "voice_id" to voiceId,
@@ -2079,14 +2081,16 @@ class NativeActivity : Activity() {
         val next = (0 until adapter.count).asSequence().mapNotNull { index ->
             val item = adapter.getItem(index) ?: return@mapNotNull null
             val voice = parseVoiceMarker(item.body) ?: return@mapNotNull null
-            Triple(item.id, voice.first, item.own)
-        }.firstOrNull { (id, voiceId, own) ->
-            id > messageId && !own && voiceId !in listenedVoices && voiceButtons.containsKey(voiceId)
+            Triple(item, voice.first, item.own)
+        }.firstOrNull { (item, voiceId, own) ->
+            item.id > messageId && !own && voiceId !in listenedVoices && voiceButtons.containsKey(voiceId)
         } ?: return
-        playVoiceMessage(next.second, next.first, voiceButtons.getValue(next.second), false)
+        playVoiceMessage(next.second, next.first, voiceButtons.getValue(next.second))
     }
 
-    internal fun playVoiceMessage(id: Long, messageId: Long, buttonView: Button, own: Boolean = false) {
+    internal fun playVoiceMessage(id: Long, item: ChatMessage, buttonView: Button) {
+        val messageId = item.id
+        val own = item.own
         val active = voicePlayer
         if (active != null && voicePlayingId == id) {
             // Пауза/продолжение: плеер мог не подготовиться (prepareAsync) или
@@ -2111,8 +2115,13 @@ class NativeActivity : Activity() {
             playVoiceBytes(id, messageId, cached, buttonView, own)
             return
         }
-        request({ it.getBytes("/voice-messages/$id") }, onError = {
-            if (!own) {
+        val revision = attachmentRevision
+        val key = JSONObject(item.body).optString("key")
+        request({
+            val bytes = it.getBytes("/voice-messages/$id")
+            if (key.isEmpty()) bytes else EncryptedBlob.open("voice", key, bytes)
+        }, onError = {
+            if (!own && it is RequestFailure && it.status == 404) {
                 listenedVoices.add(id)
                 if (buttonView.tag as? Long == id) {
                     buttonView.setVoiceState(false, true)
@@ -2121,6 +2130,7 @@ class NativeActivity : Activity() {
             }
             toast(L10n.t(R.string.belka_str_232))
         }) { bytes ->
+            if (revision != attachmentRevision) return@request
             voiceCache[id] = bytes
             // Кэш голосовых в RAM не бездонный: держим только последние записи.
             if (voiceCache.size > 12) voiceCache.keys.filter { it != id }.take(voiceCache.size - 12)
@@ -4384,7 +4394,7 @@ class NativeActivity : Activity() {
                 // трогать кнопку, которую ListView уже переиспользовал под другое сообщение.
                 voicePlay.tag = voiceId
                 voiceButtons[voiceId] = voicePlay
-                voicePlay.setOnClickListener { playVoiceMessage(voiceId, item.id, voicePlay, item.own) }
+                voicePlay.setOnClickListener { playVoiceMessage(voiceId, item, voicePlay) }
                 if (played) {
                     // дальше card-логика ниже не нужна для голосовых
                     content.background = shape(

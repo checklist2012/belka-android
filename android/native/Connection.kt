@@ -116,12 +116,12 @@ internal class Connection private constructor(
     }
 
     /// Загрузка голосового сообщения (бинарь) на сервер; возвращает его id.
-    fun uploadVoice(bytes: ByteArray, conversationId: Long, durationSecs: Int, mime: String): Long {
+    fun uploadVoice(bytes: ByteArray, conversationId: Long, durationSecs: Int): Long {
         val request = Request.Builder()
             .url(baseUrl + "/voice-messages")
             .header("X-Conversation-Id", conversationId.toString())
             .header("X-Duration-Secs", durationSecs.toString())
-            .post(bytes.toRequestBody(mime.toMediaType()))
+            .post(bytes.toRequestBody("application/vnd.belka.encrypted".toMediaType()))
             .build()
         return client.newCall(request).execute().use { reply ->
             val text = reply.body?.string().orEmpty()
