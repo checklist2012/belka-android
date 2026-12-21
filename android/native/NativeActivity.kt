@@ -3537,50 +3537,63 @@ class NativeActivity : Activity() {
 
     private fun sharePickedFileAfterWarning(uri: Uri) {
         val active = page as? Page.Chat ?: return
-        val person = identity ?: return
-        var displayName = L10n.t(R.string.belka_str_358)
-        var mime: String? = null
-        val file = runCatching {
-            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                if (cursor.moveToFirst() && nameIndex >= 0) {
-                    cursor.getString(nameIndex)?.takeIf(String::isNotBlank)?.let { displayName = it }
-                }
-            }
-            mime = contentResolver.getType(uri)
-            val copied = File(cacheDir, "share-${System.currentTimeMillis()}")
-            contentResolver.openInputStream(uri)?.use { input ->
-                copied.outputStream().use { output -> input.copyTo(output) }
-            } ?: error(L10n.t(R.string.belka_str_359))
-            copied
-        }.getOrElse { error ->
-            toast(error.message ?: L10n.t(R.string.belka_str_359))
-            return
-        }
-        if (file.length() > 1024L * 1024 * 1024) {
-            toast(L10n.t(R.string.belka_str_360))
-            file.delete()
-            return
-        }
-        toast(L10n.t(R.string.belka_str_361))
+        val account = identity ?: return
+        val placeId = active.place.id
+        val maxBytes = 1024L * 1024 * 1024
         worker.execute {
-            runCatching {
-                FileShare.upload(file, displayName, mime) { status ->
-                    runOnUiThread { toast(status) }
+            var displayName = L10n.t(R.string.belka_str_358)
+            var mime: String? = null
+            val copied = File(cacheDir, "share-${System.currentTimeMillis()}")
+            try {
+                contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (cursor.moveToFirst() && nameIndex >= 0) {
+                        cursor.getString(nameIndex)?.takeIf(String::isNotBlank)?.let { displayName = it }
+                    }
                 }
-            }.onSuccess { uploaded ->
-                val text = FileShare.messageText(displayName, file.length(), uploaded.url)
+                mime = contentResolver.getType(uri)
+                contentResolver.openInputStream(uri)?.use { input ->
+                    copied.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            total += read
+                            if (total > maxBytes) throw java.io.IOException(L10n.t(R.string.belka_str_360))
+                            output.write(buffer, 0, read)
+                        }
+                    }
+                } ?: error(L10n.t(R.string.belka_str_359))
+                runOnUiThread { toast(L10n.t(R.string.belka_str_361)) }
+                val uploaded = runCatching {
+                    FileShare.upload(copied, displayName, mime) { status ->
+                        runOnUiThread { toast(status) }
+                    }
+                }.getOrElse { error ->
+                    runOnUiThread { toast(error.message ?: L10n.t(R.string.belka_str_363)) }
+                    return@execute
+                }
+                // Контекст операции неизменяем: поздний результат не должен
+                // уйти в другую комнату или под другим аккаунтом.
+                if (identity !== account) return@execute
+                val current = page as? Page.Chat
+                if (current?.place?.id != placeId) return@execute
+                val text = FileShare.messageText(displayName, copied.length(), uploaded.url)
                 runCatching {
                     val api = connection ?: error(L10n.t(R.string.belka_str_362))
-                    val keys = api.get("/conversations/${active.place.id}/keys") as JSONArray
-                    api.post("/conversations/${active.place.id}/messages", obj("payload" to person.encrypt(active.place.id, text, keys)))
+                    val keys = api.get("/conversations/$placeId/keys") as JSONArray
+                    api.post("/conversations/$placeId/messages", obj("payload" to account.encrypt(placeId, text, keys)))
                 }.onSuccess {
-                    runOnUiThread { reloadChat() }
+                    runOnUiThread {
+                        if (identity === account && (page as? Page.Chat)?.place?.id == placeId) reloadChat()
+                    }
                 }.onFailure { error -> runOnUiThread { toast(error.message) } }
-            }.onFailure { error ->
-                runOnUiThread { toast(error.message ?: L10n.t(R.string.belka_str_363)) }
+            } catch (error: Throwable) {
+                runOnUiThread { toast(error.message ?: L10n.t(R.string.belka_str_359)) }
+            } finally {
+                copied.delete()
             }
-            file.delete()
         }
     }
 

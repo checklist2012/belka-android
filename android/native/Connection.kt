@@ -289,116 +289,13 @@ internal class Connection private constructor(
         }
 
         private fun yggLogPath(context: Context): String {
-            val fallback = File(context.getExternalFilesDir(null) ?: context.cacheDir, "ygg.log")
-            // 1) Прямой путь в публичные Downloads (часть OEM/старых API пускает).
-            try {
-                val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                if (dir != null && (dir.exists() || dir.mkdirs())) {
-                    val f = File(dir, "belka-ygg.log")
-                    f.appendText("") // пробная запись: Go-нода откроет файл сама
-                    rotateOversized(f)
-                    return f.absolutePath
-                }
-            } catch (_: Exception) {
-            }
-            // 2) MediaStore: файл виден в Downloads любому файловому менеджеру.
-            if (Build.VERSION.SDK_INT >= 29) {
-                try {
-                    val resolver = context.contentResolver
-                    var existingPath: String? = null
-                    var existingUri: android.net.Uri? = null
-                    var existingSize = 0L
-                    resolver.query(
-                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                        arrayOf(
-                            MediaStore.MediaColumns._ID,
-                            MediaStore.MediaColumns.DATA,
-                            MediaStore.MediaColumns.SIZE,
-                        ),
-                        "${MediaStore.MediaColumns.DISPLAY_NAME}=?",
-                        arrayOf("belka-ygg.log"),
-                        null,
-                    )?.use { c ->
-                        if (c.moveToFirst()) {
-                            val idIdx = c.getColumnIndex(MediaStore.MediaColumns._ID)
-                            val dataIdx = c.getColumnIndex(MediaStore.MediaColumns.DATA)
-                            val sizeIdx = c.getColumnIndex(MediaStore.MediaColumns.SIZE)
-                            if (idIdx >= 0) {
-                                existingUri = android.content.ContentUris.withAppendedId(
-                                    MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(idIdx),
-                                )
-                            }
-                            if (dataIdx >= 0) existingPath = c.getString(dataIdx)
-                            if (sizeIdx >= 0) existingSize = c.getLong(sizeIdx)
-                        }
-                    }
-                    if (existingUri != null && existingSize > 4 * 1024 * 1024) {
-                        // Ротация без удаления: переименовываем в belka-ygg.log.1.
-                        try {
-                            resolver.query(
-                                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                                arrayOf(MediaStore.MediaColumns._ID),
-                                "${MediaStore.MediaColumns.DISPLAY_NAME}=?",
-                                arrayOf("belka-ygg.log.1"),
-                                null,
-                            )?.use { c ->
-                                if (c.moveToFirst()) {
-                                    val i = c.getColumnIndex(MediaStore.MediaColumns._ID)
-                                    if (i >= 0) {
-                                        resolver.delete(
-                                            android.content.ContentUris.withAppendedId(
-                                                MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(i),
-                                            ),
-                                            null, null,
-                                        )
-                                    }
-                                }
-                            }
-                            val rename = ContentValues().apply {
-                                put(MediaStore.MediaColumns.DISPLAY_NAME, "belka-ygg.log.1")
-                            }
-                            if (resolver.update(existingUri!!, rename, null, null) > 0) {
-                                existingUri = null
-                                existingPath = null
-                            }
-                            // Не вышло переименовать — оставляем файл как есть и дописываем дальше.
-                        } catch (_: Exception) {
-                        }
-                    }
-                    if (existingPath != null) {
-                        // Go-нода откроет файл по прямому пути — проверяем, что путь рабочий.
-                        val writable = runCatching { File(existingPath!!).appendText(""); true }.getOrDefault(false)
-                        if (writable) return existingPath!!
-                    } else {
-                        val values = ContentValues().apply {
-                            put(MediaStore.MediaColumns.DISPLAY_NAME, "belka-ygg.log")
-                            put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
-                            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                        }
-                        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                        if (uri != null) {
-                            var path: String? = null
-                            runCatching {
-                                resolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)?.use { c ->
-                                    if (c.moveToFirst()) {
-                                        val i = c.getColumnIndex(MediaStore.MediaColumns.DATA)
-                                        if (i >= 0) path = c.getString(i)
-                                    }
-                                }
-                            }
-                            val resolved = path
-                                ?: "/storage/emulated/0/${Environment.DIRECTORY_DOWNLOADS}/belka-ygg.log"
-                            val writable = runCatching { File(resolved).appendText(""); true }.getOrDefault(false)
-                            if (writable) return resolved
-                            // Свой пустой файл в Downloads не оставляем, лог уйдёт в фолбэк ниже.
-                            runCatching { resolver.delete(uri, null, null) }
-                        }
-                    }
-                } catch (_: Exception) {
-                }
-            }
-            rotateOversized(fallback)
-            return fallback.absolutePath
+            // Диагностический лог Ygg-ноды держим в приватном каталоге
+            // приложения (filesDir), а не в публичных Downloads: туда могут
+            // попасть адреса пиров и сетевые сведения. Экспорт — по явному
+            // действию пользователя, размер ограничен ротацией (4 МиБ).
+            val f = File(context.filesDir, "ygg.log")
+            runCatching { File(context.filesDir, "ygg.log.1").takeIf { it.exists() && f.length() > 4 * 1024 * 1024 }?.let { f.renameTo(it) } }
+            return f.absolutePath
         }
 
         fun start(context: Context, network: Network, baseUrl: String = network.url): Connection {
@@ -441,6 +338,7 @@ internal class Connection private constructor(
             // Резолв пиров — параллельно: последовательно 73 DNS-запроса на слабом
             // DNS давали секунды лишней задержки старта ноды.
             val dnsPool = java.util.concurrent.Executors.newFixedThreadPool(16)
+            val dnsDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
             val resolvedPeers = try {
                 tlsPeers.ifEmpty { rawPeers }.map { peer ->
                     val future = dnsPool.submit(java.util.concurrent.Callable {
@@ -455,8 +353,15 @@ internal class Connection private constructor(
                     })
                     peer to future
                 }.map { (peer, future) ->
-                    runCatching { future.get(3, TimeUnit.SECONDS) }
-                        .getOrElse { future.cancel(true); peer }
+                    // Общий дедлайн на весь этап DNS, а не по 3 с на каждый хост.
+                    val left = dnsDeadline - System.nanoTime()
+                    if (left <= 0L) {
+                        future.cancel(true)
+                        peer
+                    } else {
+                        runCatching { future.get(left, TimeUnit.NANOSECONDS) }
+                            .getOrElse { future.cancel(true); peer }
+                    }
                 }
             } finally {
                 dnsPool.shutdownNow()
@@ -466,9 +371,7 @@ internal class Connection private constructor(
             val host = url.host.removeSurrounding("[", "]")
             val port = url.port.toLong()
             val privateKey = JSONObject(saved.decodeToString()).getString("PrivateKey")
-            // Лог ноды — временно в Downloads: папку Android/data/... на части
-            // телефонов (Honor/EMUI) нельзя ни прочитать, ни скопировать
-            // файловым менеджером, а лог нужен именно для диагностики отказа Ygg.
+            // Лог ноды — в приватном каталоге приложения (filesDir).
             val logPath = yggLogPath(context)
             var currentKey = privateKey
             val factory: (Int) -> yggsocks.Proxy = { attempt ->

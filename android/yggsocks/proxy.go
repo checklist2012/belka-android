@@ -24,7 +24,11 @@ type Proxy struct {
 	stack    *netstack.YggdrasilNetstack
 	listener net.Listener
 	cancel   context.CancelFunc
+	logFile  *os.File
+	conns    chan struct{}
 }
+
+const maxSocksConns = 64
 
 func GenerateIdentity() []byte {
 	return []byte(`{"PrivateKey":"` + hex.EncodeToString(config.GenerateConfig().PrivateKey) + `"}`)
@@ -38,16 +42,23 @@ func Start(settings []byte, host string, port int) (*Proxy, error) {
 // к пирам на проблемных устройствах; раньше всё уходило в io.Discard).
 func StartWithLog(settings []byte, host string, port int, logPath string) (*Proxy, error) {
 	out := io.Discard
+	var logFile *os.File
 	if logPath != "" {
 		if f, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+			logFile = f
 			out = f
 		}
 	}
 	proxy, err := startInternal(settings, host, port, out)
-	if err != nil && out != io.Discard {
+	if err != nil {
 		fmt.Fprintf(out, "start failed: %v\n", err)
+		if logFile != nil {
+			_ = logFile.Close()
+		}
+		return nil, err
 	}
-	return proxy, err
+	proxy.logFile = logFile
+	return proxy, nil
 }
 
 func startInternal(settings []byte, host string, port int, logOut io.Writer) (*Proxy, error) {
@@ -90,25 +101,34 @@ func startInternal(settings []byte, host string, port int, logOut io.Writer) (*P
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	endpoint := net.JoinHostPort(target.String(), strconv.Itoa(port))
+	conns := make(chan struct{}, maxSocksConns)
 	go func() {
 		for {
 			client, err := listener.Accept()
 			if err != nil {
 				return
 			}
-			go handleSocks(client, func() (net.Conn, error) {
-				deadline, finish := context.WithTimeout(ctx, 20*time.Second)
-				defer finish()
-				conn, err := stack.DialContext(deadline, "tcp", endpoint)
-				if err != nil {
-					fmt.Fprintf(logOut, "socks dial %s failed: %v\n", endpoint, err)
-					return nil, err
-				}
-				return conn, nil
-			}, target, port, endpoint, logOut)
+			select {
+			case conns <- struct{}{}:
+				go func(c net.Conn) {
+					defer func() { <-conns }()
+					handleSocks(c, func() (net.Conn, error) {
+						deadline, finish := context.WithTimeout(ctx, 20*time.Second)
+						defer finish()
+						conn, err := stack.DialContext(deadline, "tcp", endpoint)
+						if err != nil {
+							fmt.Fprintf(logOut, "socks dial %s failed: %v\n", endpoint, err)
+							return nil, err
+						}
+						return conn, nil
+					}, target, port, endpoint, logOut)
+				}(client)
+			default:
+				_ = client.Close()
+			}
 		}
 	}()
-	return &Proxy{node, stack, listener, cancel}, nil
+	return &Proxy{node: node, stack: stack, listener: listener, cancel: cancel, conns: conns}, nil
 }
 
 // Минимальный SOCKS5 вместо things-go: его SendReply на успех кладёт
@@ -120,6 +140,7 @@ func startInternal(settings []byte, host string, port int, logOut io.Writer) (*P
 // Наш сервер всегда отвечает atyp=1 (0.0.0.0:0) — 10 байт, понятных всем.
 func handleSocks(client net.Conn, dial func() (net.Conn, error), target netip.Addr, targetPort int, endpoint string, logOut io.Writer) {
 	defer client.Close()
+	_ = client.SetDeadline(time.Now().Add(30 * time.Second))
 	br := bufio.NewReader(client)
 	reply := func(rep byte) {
 		client.Write([]byte{5, rep, 0, 1, 0, 0, 0, 0, 0, 0})
@@ -198,6 +219,7 @@ func handleSocks(client net.Conn, dial func() (net.Conn, error), target netip.Ad
 	}
 	defer upstream.Close()
 	reply(0)
+	_ = client.SetDeadline(time.Time{})
 	done := make(chan struct{}, 2)
 	go func() {
 		io.Copy(upstream, br)
@@ -217,4 +239,8 @@ func (p *Proxy) Stop() {
 	_ = p.listener.Close()
 	p.stack.Close()
 	p.node.Stop()
+	if p.logFile != nil {
+		_ = p.logFile.Close()
+		p.logFile = nil
+	}
 }

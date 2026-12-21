@@ -617,7 +617,7 @@ internal class Calls(
                 val from = data.optLong("from_user")
                 val payload = data.optJSONObject("signal")?.optJSONObject("rtc")
                 if (from != 0L && payload != null) {
-                    android.util.Log.d("belka-rtc", "signal from $from payload=$payload")
+                    android.util.Log.d("belka-rtc", "signal from $from kind=${payload.optString("type").ifBlank { "rtc" }}")
                     rtc?.onSignal(from, payload)
                 }
             }
