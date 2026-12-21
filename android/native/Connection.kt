@@ -348,7 +348,10 @@ internal class Connection private constructor(
             // Резолв пиров — параллельно: последовательно 73 DNS-запроса на слабом
             // DNS давали секунды лишней задержки старта ноды.
             val dnsPool = java.util.concurrent.Executors.newFixedThreadPool(16)
-            val dnsDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+            // Слабый мобильный DNS иногда отвечает позднее 3 секунд: если
+            // deadline истёк, Go-резолвер внутри gomobile может не видеть
+            // Android private DNS и остаётся без большинства TLS-пиров.
+            val dnsDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(12)
             val completion = java.util.concurrent.ExecutorCompletionService<Pair<Int, String>>(dnsPool)
             val resolvedPeers = tlsPeers.ifEmpty { rawPeers }.toMutableList()
             try {
