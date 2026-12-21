@@ -525,4 +525,9 @@
     <string name="belka_str_role_color_hint">Необязательный цвет в формате #rrggbb: выберите образец или оставьте пустым.</string>
     <string name="belka_str_role_rank">Ранг (чем больше, тем выше роль)</string>
     <string name="belka_str_role_rank_hint">0–99, ниже вашего ранга</string>
+    <string name="belka_str_call_missed">Пропущенный звонок</string>
+    <string name="belka_str_call_missed_group">Пропущенный групповой звонок</string>
+    <string name="belka_str_call_no_answer">Нет ответа</string>
+    <string name="belka_str_call_ended">Звонок завершён</string>
+    <string name="belka_str_call_ended_group">Групповой звонок завершён</string>
 </resources>

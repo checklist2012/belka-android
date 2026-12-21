@@ -525,4 +525,9 @@
     <string name="belka_str_role_color_hint">可选颜色，格式为 #rrggbb；选择色块或留空。</string>
     <string name="belka_str_role_rank">等级（越高权限越大）</string>
     <string name="belka_str_role_rank_hint">0–99，必须低于你的等级</string>
+    <string name="belka_str_call_missed">未接来电</string>
+    <string name="belka_str_call_missed_group">未接群组通话</string>
+    <string name="belka_str_call_no_answer">无人接听</string>
+    <string name="belka_str_call_ended">通话已结束</string>
+    <string name="belka_str_call_ended_group">群组通话已结束</string>
 </resources>

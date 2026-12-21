@@ -22,17 +22,32 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
     private companion object {
         const val WIRE_RATE = 24000
         const val FRAME = 480
-        const val PRIME = 5
-        const val MAX_QUEUE = 10
-        const val MAX_AGE_MS = 150L
+        const val PRIME = 3
+        const val MAX_QUEUE = 18
+        const val MAX_AGE_MS = 650L
     }
     private data class Frame(val samples: ShortArray, val at: Long)
 
     private class JitterQueue {
         private val frames = ArrayDeque<Frame>()
         private var primed = false
+        private var lastArrival = 0L
+        // Адаптивный предбуфер: 60 мс на хорошей сети, до ~320 мс при джиттере.
+        private var target = PRIME
         @Synchronized fun put(frame: ShortArray) {
             val now = android.os.SystemClock.elapsedRealtime()
+            if (lastArrival > 0L) {
+                val gap = now - lastArrival
+                if (gap > 500L) {
+                    // После долгого обрыва начинаем с чистого предбуфера.
+                    target = PRIME
+                } else if (gap > 45L) {
+                    target = maxOf(target, ((gap / 20L).toInt() + 2).coerceIn(PRIME, MAX_QUEUE - 2))
+                } else if (gap <= 26L && target > PRIME) {
+                    target -= 1
+                }
+            }
+            lastArrival = now
             // Раньше просроченные кадры лежали в очереди и после обрыва
             // проигрывались пачкой — отсюда «телепорт» речи на 5–7 секунд.
             while (frames.isNotEmpty() && now - frames.first().at > MAX_AGE_MS) frames.removeFirst()
@@ -46,11 +61,11 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
                 primed = false
             }
             if (frames.isEmpty()) primed = false
-            if (!primed && frames.size < PRIME) return null
+            if (!primed && frames.size < target) return null
             primed = true
             return frames.pollFirst()?.samples
         }
-        @Synchronized fun reset() { frames.clear(); primed = false }
+        @Synchronized fun reset() { frames.clear(); primed = false; lastArrival = 0L; target = PRIME }
     }
     private val sources = ConcurrentHashMap<Long, JitterQueue>()
     private val sourceVolumes = ConcurrentHashMap<Long, Float>()

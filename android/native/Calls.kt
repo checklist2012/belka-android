@@ -249,7 +249,7 @@ internal class Calls(
                 } else network.restartYgg(rotation)
             }
         }
-        val delay = minOf(1200L * reconnectAttempts, 8000L)
+        val delay = minOf(300L * reconnectAttempts, 4000L)
         main.postDelayed({ if (!closed && socket === ws) connect() }, delay)
     }
 

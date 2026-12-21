@@ -159,6 +159,8 @@ class NativeActivity : Activity() {
     internal var callTicker: Runnable? = null
     internal var refreshing = false
     internal var chatDotsRunnable: Runnable? = null
+    private val bubbleTimeFormat = SimpleDateFormat("dd.MM.yy HH:mm", Locale.getDefault())
+    private val inviteCodeRegex = Regex("""(?:invite=|/invites/)([A-Za-z0-9_-]+)""")
     internal var refreshAgain = false
     internal var isAdmin = false
     internal var myDisplayName = ""
@@ -202,6 +204,11 @@ class NativeActivity : Activity() {
         val reactions: List<JSONObject> = emptyList(),
         val replyPreview: String? = null,
         val replyToId: Long? = null,
+        val systemStatus: String? = null,
+        val systemGroup: Boolean = false,
+        val systemDuration: Long = 0,
+        val systemCallerId: Long = 0,
+        val systemCallerName: String = "",
     )
     internal data class DirectoryRow(
         val title: String, val detail: String, val icon: BelkaIcon, val avatar: String = "",
@@ -2197,20 +2204,8 @@ class NativeActivity : Activity() {
         loadingOlderMessages = true
         val firstChildTop = messageView?.getChildAt(0)?.top ?: 0
         request({ api ->
-            (api.get("/conversations/${active.place.id}/messages?before=$firstId") as JSONArray).objects().map { row ->
-                val decrypted = runCatching { person.decrypt(row) }.getOrElse { error ->
-                    L10n.t(R.string.belka_fmt_024, error.message.orEmpty())
-                }
-                val (text, reply, replyToId) = unwrapReply(decrypted)
-                ChatMessage(
-                    userLabel(row), text, row.optLong("created_at"), row.optLong("user_id") == person.id,
-                    row.optLong("user_id"), roleColorOf(row), active.place.server, row.optLong("id"),
-                    authorEmoji = row.optString("avatar_emoji"),
-                    reactions = row.optJSONArray("reactions")?.objects().orEmpty(),
-                    replyPreview = reply,
-                    replyToId = replyToId,
-                )
-            }
+            (api.get("/conversations/${active.place.id}/messages?before=$firstId") as JSONArray).objects()
+                .map { row -> parseChatRow(row, person, active.place.server) }
         }, onError = {
             loadingOlderMessages = false
             toast(it.message)
@@ -2227,6 +2222,61 @@ class NativeActivity : Activity() {
                 if (fresh.isNotEmpty()) messageView?.setSelectionFromTop(firstVisible + fresh.size, firstChildTop)
             }
         }
+    }
+
+    internal fun fmtCallDuration(totalSeconds: Long): String {
+        val secs = totalSeconds.coerceAtLeast(0)
+        val hours = secs / 3600
+        val minutes = (secs % 3600) / 60
+        val seconds = secs % 60
+        return if (hours > 0) String.format(Locale.ROOT, "%d:%02d:%02d", hours, minutes, seconds)
+        else String.format(Locale.ROOT, "%d:%02d", minutes, seconds)
+    }
+
+    internal fun parseChatRow(row: JSONObject, person: Identity, serverId: Long?): ChatMessage {
+        val system = row.optJSONObject("system")
+        if (system != null && system.optString("kind") == "call") {
+            return ChatMessage(
+                "", "", row.optLong("created_at"), false, 0L,
+                BelkaStyle.ink, serverId, row.optLong("id"),
+                systemStatus = system.optString("status"),
+                systemGroup = system.optBoolean("group"),
+                systemDuration = system.optLong("duration"),
+                systemCallerId = system.optLong("caller_id"),
+                systemCallerName = system.optString("caller_name"),
+            )
+        }
+        val decrypted = runCatching { person.decrypt(row) }.getOrElse { error ->
+            if (row.optLong("user_id") == person.id)
+                ownDraftCache[row.optLong("id")] ?: L10n.t(R.string.belka_fmt_024, error.message.orEmpty())
+            else L10n.t(R.string.belka_fmt_024, error.message.orEmpty())
+        }
+        val (text, reply, replyToId) = unwrapReply(decrypted)
+        return ChatMessage(
+            userLabel(row), text, row.optLong("created_at"), row.optLong("user_id") == person.id,
+            row.optLong("user_id"), roleColorOf(row), serverId, row.optLong("id"),
+            authorEmoji = row.optString("avatar_emoji"),
+            reactions = row.optJSONArray("reactions")?.objects().orEmpty(),
+            replyPreview = reply,
+            replyToId = replyToId,
+        )
+    }
+
+    internal fun appendLiveChatMessage(data: JSONObject): Boolean {
+        val active = page as? Page.Chat ?: return false
+        val person = identity ?: return false
+        val adapter = messageAdapter ?: return false
+        if (data.optLong("conversation_id") != active.place.id) return false
+        val message = parseChatRow(data, person, active.place.server)
+        val list = messageView
+        val bottom = adapter.count == 0 || list?.lastVisiblePosition == adapter.count - 1
+        val existing = (0 until adapter.count).firstOrNull { adapter.getItem(it)?.id == message.id && message.id > 0 }
+        adapter.setNotifyOnChange(false)
+        if (existing != null) adapter.remove(adapter.getItem(existing))
+        adapter.add(message)
+        adapter.notifyDataSetChanged()
+        if (bottom) list?.setSelection(adapter.count - 1)
+        return true
     }
 
     internal fun unwrapReply(value: String): Triple<String, String?, Long?> = runCatching {
@@ -2271,22 +2321,8 @@ class NativeActivity : Activity() {
             if (refreshAgain) { refreshAgain = false; reloadChat() }
         }
         request({ api ->
-            (api.get("/conversations/${active.place.id}/messages") as JSONArray).objects().map { row ->
-                val decrypted = runCatching { person.decrypt(row) }.getOrElse { error ->
-                    if (row.optLong("user_id") == person.id)
-                        ownDraftCache[row.optLong("id")] ?: L10n.t(R.string.belka_fmt_024, error.message.orEmpty())
-                    else L10n.t(R.string.belka_fmt_024, error.message.orEmpty())
-                }
-                val (text, reply, replyToId) = unwrapReply(decrypted)
-                ChatMessage(
-                    userLabel(row), text, row.optLong("created_at"), row.optLong("user_id") == person.id,
-                    row.optLong("user_id"), roleColorOf(row), active.place.server, row.optLong("id"),
-                    authorEmoji = row.optString("avatar_emoji"),
-                    reactions = row.optJSONArray("reactions")?.objects().orEmpty(),
-                    replyPreview = reply,
-                    replyToId = replyToId,
-                )
-            }
+            (api.get("/conversations/${active.place.id}/messages") as JSONArray).objects()
+                .map { row -> parseChatRow(row, person, active.place.server) }
         }, onError = { toast(it.message); refresh() }) { messages ->
             if (page == active && messageAdapter === adapter) {
                 val list = messageView
@@ -2397,11 +2433,18 @@ class NativeActivity : Activity() {
             "connected", "message", "history_reset" -> {
                 val conversationId = data.optLong("conversation_id")
                 val here = (page as? Page.Chat)?.place?.id == conversationId
-                if (type != "message" || here) reloadChat()
+                if (type == "history_reset" || (type == "connected" && here)) reloadChat()
                 if (type == "message") {
+                    // Открытый чат обновляем точечно: не тянем и не расшифровываем
+                    // всю историю на каждое новое сообщение.
+                    if (here && !appendLiveChatMessage(data)) reloadChat()
                     conversationActivity[conversationId] = data.optLong("created_at").takeIf { it > 0 }
                         ?: System.currentTimeMillis() / 1000
-                    val foreign = data.optLong("user_id") != identity?.id
+                    val system = data.optJSONObject("system")?.takeIf { it.optString("kind") == "call" }
+                    val callerId = system?.optLong("caller_id") ?: 0L
+                    val notifyForeign = if (system != null) {
+                        system.optString("status") == "missed" && callerId != identity?.id
+                    } else data.optLong("user_id") != identity?.id
                     if (here) {
                         // Открытая беседа прочитана; счётчик не прибавляем —
                         // сервер считает непрочитанные сам.
@@ -2409,21 +2452,34 @@ class NativeActivity : Activity() {
                             cachedChatRows.firstOrNull { it.getLong("id") == conversationId }?.put("unread", 0)
                             refreshChatList()
                         }
-                    } else if (foreign) {
-                        // Пересчитываем список по данным сервера, а не += 1,
-                        // иначе счётчик копит дубли при каждом событии.
-                        request({ (it.get("/conversations") as JSONArray).objects() }) { loaded ->
-                            cachedChatRows = loaded
+                    } else if (notifyForeign) {
+                        // Обновляем счётчик локально: не гоняем полный список
+                        // бесед по сети на каждое чужое сообщение.
+                        val row = cachedChatRows.firstOrNull { it.optLong("id") == conversationId }
+                        if (row != null) {
+                            row.put("unread", row.optInt("unread") + 1)
+                            row.put("updated_at", data.optLong("created_at").takeIf { it > 0 }
+                                ?: System.currentTimeMillis() / 1000)
                             refreshChatList()
+                        } else {
+                            request({ (it.get("/conversations") as JSONArray).objects() }) { loaded ->
+                                cachedChatRows = loaded
+                                refreshChatList()
+                            }
                         }
                     }
                     refreshChatList()
-                    if (!here && foreign) {
+                    if (!here && notifyForeign) {
                         playNotif()
-                        showMessageNotification(
-                            conversationId,
-                            data.optString("display_name").ifBlank { data.optString("username") },
-                        )
+                        val sender = if (system != null) {
+                            val mine = callerId == identity?.id
+                            when {
+                                system.optBoolean("group") -> L10n.t(R.string.belka_str_call_missed_group)
+                                mine -> L10n.t(R.string.belka_str_call_no_answer)
+                                else -> L10n.t(R.string.belka_str_call_missed)
+                            }
+                        } else data.optString("display_name").ifBlank { data.optString("username") }
+                        showMessageNotification(conversationId, sender)
                     }
                 }
             }
@@ -2511,7 +2567,21 @@ class NativeActivity : Activity() {
                     voiceCache.remove(goneVoice)
                     if (voicePlayingId == goneVoice) stopVoicePlayer()
                 }
-                if ((page as? Page.Chat)?.place?.id == data.optLong("conversation_id")) reloadChat()
+                val deletedConversation = data.optLong("conversation_id")
+                val deletedMessage = data.optLong("message_id")
+                if ((page as? Page.Chat)?.place?.id == deletedConversation) {
+                    val adapter = messageAdapter
+                    val index = if (adapter != null && deletedMessage > 0)
+                        (0 until adapter.count).firstOrNull { adapter.getItem(it)?.id == deletedMessage }
+                    else null
+                    if (adapter != null && index != null) {
+                        adapter.setNotifyOnChange(false)
+                        adapter.remove(adapter.getItem(index))
+                        adapter.notifyDataSetChanged()
+                    } else if (deletedMessage <= 0) {
+                        reloadChat()
+                    }
+                }
             }
             "message_reactions" -> {
                 if ((page as? Page.Chat)?.place?.id == data.optLong("conversation_id")) reloadChat()
@@ -3980,6 +4050,27 @@ class NativeActivity : Activity() {
         private val replyQuote = text("", 12, BelkaStyle.muted).apply {
             setPadding(dp(8), dp(3), dp(8), dp(4))
         }
+        private val callIcon = android.widget.ImageView(this@NativeActivity).apply {
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(9), dp(9), dp(9), dp(9))
+        }
+        private val callTitle = text("", 14, bold = true)
+        private val callSubtitle = text("", 12, BelkaStyle.muted)
+        private val callTime = text("", 10, BelkaStyle.muted)
+        private val callCard = horizontal().apply {
+            visibility = View.GONE
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            addView(callIcon, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(10) })
+            addView(vertical().apply {
+                addView(callTitle)
+                addView(callSubtitle)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(callTime, LinearLayout.LayoutParams(-2, -2).apply {
+                gravity = Gravity.TOP
+                marginStart = dp(8)
+            })
+        }
         private val inviteButton = button(L10n.t(R.string.belka_str_join_server)) {}.apply {
             visibility = View.GONE
         }
@@ -4019,6 +4110,7 @@ class NativeActivity : Activity() {
             setPadding(dp(9), dp(8), dp(9), dp(4))
         }
         private val content = vertical().apply {
+            addView(callCard)
             addView(replyQuote); addView(message); addView(inviteButton)
             addView(voiceRow); addView(fileCard); addView(reactionRow); addView(timeView)
         }
@@ -4052,21 +4144,73 @@ class NativeActivity : Activity() {
             // длинная ссылка/имя файла растягивала карточку за края чата.
             val available = MeasureSpec.getSize(widthMeasureSpec)
             val max = (available * .84f).toInt().minus(dp(58)).coerceAtLeast(dp(140)).coerceAtMost(dp(520))
-            listOf(message, replyQuote, fileTitle, fileWarn, voiceLabel, timeView, authorName).forEach { view ->
+            listOf(message, replyQuote, fileTitle, fileWarn, voiceLabel, timeView, authorName,
+                callTitle, callSubtitle, callTime).forEach { view ->
                 view.maxWidth = max
                 view.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED)
                 view.isSingleLine = false
             }
-            listOf(content, fileCard, voiceRow, reactionRow).forEach { view ->
+            listOf(content, fileCard, voiceRow, reactionRow, callCard).forEach { view ->
                 view.layoutParams?.width = max
             }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+
+        private fun bindSystemCall(item: ChatMessage, edge: Int) {
+            alignment.gravity = Gravity.START
+            bubble.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            bubble.removeAllViews()
+            authorAvatar.visibility = View.GONE
+            authorName.visibility = View.GONE
+            replyQuote.visibility = View.GONE
+            message.visibility = View.GONE
+            inviteButton.visibility = View.GONE
+            voiceRow.visibility = View.GONE
+            fileCard.visibility = View.GONE
+            reactionRow.visibility = View.GONE
+            timeView.visibility = View.GONE
+            content.background = null
+            val missed = item.systemStatus == "missed"
+            val mine = item.systemCallerId == identity?.id
+            val title = when {
+                missed && item.systemGroup -> L10n.t(R.string.belka_str_call_missed_group)
+                missed -> if (mine) L10n.t(R.string.belka_str_call_no_answer) else L10n.t(R.string.belka_str_call_missed)
+                item.systemGroup -> L10n.t(R.string.belka_str_call_ended_group)
+                else -> L10n.t(R.string.belka_str_call_ended)
+            }
+            val tint = if (missed) BelkaStyle.danger else accent
+            val fill = if (missed) BelkaStyle.mix(BelkaStyle.surface, BelkaStyle.dangerSurface, .40f)
+            else BelkaStyle.mix(BelkaStyle.surface, accent, .08f)
+            val border = if (missed) BelkaStyle.mix(BelkaStyle.outline, BelkaStyle.danger, .38f)
+            else BelkaStyle.mix(BelkaStyle.outline, accent, .32f)
+            callCard.background = shape(fill, 14, border)
+            callIcon.background = shape(BelkaStyle.mix(BelkaStyle.surface, tint, .14f), 12)
+            callIcon.setImageDrawable(BelkaIcon.PHONE.drawable(tint, dp(20)))
+            callTitle.text = title
+            val subtitle = if (missed) {
+                if (!mine) item.systemCallerName else ""
+            } else fmtCallDuration(item.systemDuration)
+            callSubtitle.text = subtitle
+            callSubtitle.visibility = if (subtitle.isBlank()) View.GONE else View.VISIBLE
+            callTime.text = if (item.timestamp > 0) bubbleTimeFormat.format(Date(item.timestamp * 1000)) else ""
+            callTime.visibility = if (callTime.text.isBlank()) View.GONE else View.VISIBLE
+            callCard.visibility = View.VISIBLE
+            bubble.addView(content)
+            setOnLongClickListener(null)
+            content.setOnLongClickListener(null)
+            message.setOnLongClickListener(null)
+            setPadding(0, dp(5), 0, dp(2))
         }
 
         fun bind(item: ChatMessage, position: Int) {
             val edge = if (item.own) Gravity.END else Gravity.START
             // Жёсткие углы «съедают» часть зазора — добавляем пару dp.
             val squareGap = if (prefs.getBoolean("squareGeometry", false)) dp(2) else 0
+            if (item.systemStatus != null) {
+                bindSystemCall(item, edge)
+                return
+            }
+            callCard.visibility = View.GONE
             alignment.gravity = edge
             // Аватарка центрируется по вертикали бабла, а не прилипает к краю.
             bubble.gravity = edge or Gravity.CENTER_VERTICAL
@@ -4094,8 +4238,9 @@ class NativeActivity : Activity() {
             }
             // Дата рядом со временем внутри бабла: 18.12.26 10:12
             timeView.text = if (item.timestamp > 0)
-                SimpleDateFormat("dd.MM.yy HH:mm", Locale.getDefault()).format(Date(item.timestamp * 1000)) else ""
-            timeView.visibility = if (item.timestamp > 0 && !grouped) View.VISIBLE else View.GONE
+                bubbleTimeFormat.format(Date(item.timestamp * 1000)) else ""
+            // Время — в каждом бабле, как на сайте (без правила «раз в минуту»).
+            timeView.visibility = if (item.timestamp > 0) View.VISIBLE else View.GONE
             setPadding(0, if (grouped) dp(1) else dp(5), 0, dp(1))
             replyQuote.text = item.replyPreview.orEmpty()
             replyQuote.visibility = if (item.replyPreview == null) View.GONE else View.VISIBLE
@@ -4104,8 +4249,7 @@ class NativeActivity : Activity() {
                 item.replyToId?.let(::scrollToMessage)
             }
             message.text = item.body
-            val inviteCode = Regex("""(?:invite=|/invites/)([A-Za-z0-9_-]+)""")
-                .find(item.body)?.groupValues?.getOrNull(1)
+            val inviteCode = inviteCodeRegex.find(item.body)?.groupValues?.getOrNull(1)
             if (inviteCode != null) {
                 message.visibility = View.GONE
                 inviteButton.visibility = View.VISIBLE
