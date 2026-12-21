@@ -530,4 +530,5 @@
     <string name="belka_str_call_no_answer">Нет ответа</string>
     <string name="belka_str_call_ended">Звонок завершён</string>
     <string name="belka_str_call_ended_group">Групповой звонок завершён</string>
+    <string name="belka_bootstrap_code">Код первого администратора</string>
 </resources>

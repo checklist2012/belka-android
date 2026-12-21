@@ -25,7 +25,6 @@ type Proxy struct {
 	listener net.Listener
 	cancel   context.CancelFunc
 	logFile  *os.File
-	conns    chan struct{}
 }
 
 const maxSocksConns = 64
@@ -112,6 +111,8 @@ func startInternal(settings []byte, host string, port int, logOut io.Writer) (*P
 			case conns <- struct{}{}:
 				go func(c net.Conn) {
 					defer func() { <-conns }()
+					stopClose := context.AfterFunc(ctx, func() { _ = c.Close() })
+					defer stopClose()
 					handleSocks(c, func() (net.Conn, error) {
 						deadline, finish := context.WithTimeout(ctx, 20*time.Second)
 						defer finish()
@@ -128,7 +129,7 @@ func startInternal(settings []byte, host string, port int, logOut io.Writer) (*P
 			}
 		}
 	}()
-	return &Proxy{node: node, stack: stack, listener: listener, cancel: cancel, conns: conns}, nil
+	return &Proxy{node: node, stack: stack, listener: listener, cancel: cancel}, nil
 }
 
 // Минимальный SOCKS5 вместо things-go: его SendReply на успех кладёт

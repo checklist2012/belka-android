@@ -530,4 +530,5 @@
     <string name="belka_str_call_no_answer">कोई जवाब नहीं</string>
     <string name="belka_str_call_ended">कॉल समाप्त</string>
     <string name="belka_str_call_ended_group">ग्रुप कॉल समाप्त</string>
+    <string name="belka_bootstrap_code">पहले व्यवस्थापक का कोड</string>
 </resources>

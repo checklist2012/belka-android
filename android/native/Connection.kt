@@ -294,7 +294,7 @@ internal class Connection private constructor(
             // попасть адреса пиров и сетевые сведения. Экспорт — по явному
             // действию пользователя, размер ограничен ротацией (4 МиБ).
             val f = File(context.filesDir, "ygg.log")
-            runCatching { File(context.filesDir, "ygg.log.1").takeIf { it.exists() && f.length() > 4 * 1024 * 1024 }?.let { f.renameTo(it) } }
+            rotateOversized(f)
             return f.absolutePath
         }
 
@@ -339,10 +339,12 @@ internal class Connection private constructor(
             // DNS давали секунды лишней задержки старта ноды.
             val dnsPool = java.util.concurrent.Executors.newFixedThreadPool(16)
             val dnsDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
-            val resolvedPeers = try {
-                tlsPeers.ifEmpty { rawPeers }.map { peer ->
-                    val future = dnsPool.submit(java.util.concurrent.Callable {
-                        runCatching {
+            val completion = java.util.concurrent.ExecutorCompletionService<Pair<Int, String>>(dnsPool)
+            val resolvedPeers = tlsPeers.ifEmpty { rawPeers }.toMutableList()
+            try {
+                resolvedPeers.forEachIndexed { index, peer ->
+                    completion.submit(java.util.concurrent.Callable {
+                        index to runCatching {
                             val uri = java.net.URI(peer)
                             val host = uri.host ?: return@runCatching peer
                             val addr = java.net.InetAddress.getAllByName(host)
@@ -351,17 +353,12 @@ internal class Connection private constructor(
                             "tls://" + addr.hostAddress + peer.substringAfter("://").substringAfter(host)
                         }.getOrDefault(peer)
                     })
-                    peer to future
-                }.map { (peer, future) ->
-                    // Общий дедлайн на весь этап DNS, а не по 3 с на каждый хост.
-                    val left = dnsDeadline - System.nanoTime()
-                    if (left <= 0L) {
-                        future.cancel(true)
-                        peer
-                    } else {
-                        runCatching { future.get(left, TimeUnit.NANOSECONDS) }
-                            .getOrElse { future.cancel(true); peer }
-                    }
+                }
+                for (unused in resolvedPeers.indices) {
+                    val left = (dnsDeadline - System.nanoTime()).coerceAtLeast(0)
+                    val finished = completion.poll(left, TimeUnit.NANOSECONDS) ?: break
+                    val (index, address) = finished.get()
+                    resolvedPeers[index] = address
                 }
             } finally {
                 dnsPool.shutdownNow()

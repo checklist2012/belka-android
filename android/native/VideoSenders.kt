@@ -5,7 +5,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageFormat
-import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.YuvImage
@@ -91,6 +90,40 @@ private fun Image.toNv21(): ByteArray {
         }
     }
     return out
+}
+
+private fun transformNv21(
+    source: ByteArray, width: Int, height: Int, rotation: Int, mirror: Boolean,
+    outWidth: Int, outHeight: Int,
+): ByteArray {
+    if (rotation == 0 && !mirror && width == outWidth && height == outHeight) return source
+    val output = ByteArray(outWidth * outHeight * 3 / 2)
+    val swapped = rotation == 90 || rotation == 270
+    val rotatedWidth = if (swapped) height else width
+    val rotatedHeight = if (swapped) width else height
+    for (y in 0 until outHeight) {
+        val ry = y * rotatedHeight / outHeight
+        for (x in 0 until outWidth) {
+            val rotatedX = x * rotatedWidth / outWidth
+            val rx = if (mirror) rotatedWidth - 1 - rotatedX else rotatedX
+            val sx: Int
+            val sy: Int
+            when (rotation) {
+                90 -> { sx = ry; sy = height - 1 - rx }
+                180 -> { sx = width - 1 - rx; sy = height - 1 - ry }
+                270 -> { sx = width - 1 - ry; sy = rx }
+                else -> { sx = rx; sy = ry }
+            }
+            output[y * outWidth + x] = source[sy * width + sx]
+            if (x % 2 == 0 && y % 2 == 0) {
+                val from = width * height + sy / 2 * width + sx / 2 * 2
+                val to = outWidth * outHeight + y / 2 * outWidth + x
+                output[to] = source[from]
+                output[to + 1] = source[from + 1]
+            }
+        }
+    }
+    return output
 }
 
 /**
@@ -187,29 +220,20 @@ internal class CameraCapturer(
                 camLastSig = camSig
                 if (camUnchanged && now - camLastSigSentAt < 1000) return@setOnImageAvailableListener
                 camLastSigSentAt = now
-                val yuv = YuvImage(image.toNv21(), ImageFormat.NV21, image.width, image.height, null)
+                val swapped = rotateDegrees == 90 || rotateDegrees == 270
+                val width = if (swapped) image.height else image.width
+                val height = if (swapped) image.width else image.height
+                val scale = minOf(960f / width, 540f / height, 1f)
+                val outWidth = ((width * scale).toInt() and -2).coerceAtLeast(2)
+                val outHeight = ((height * scale).toInt() and -2).coerceAtLeast(2)
+                val pixels = transformNv21(
+                    image.toNv21(), image.width, image.height, rotateDegrees, front, outWidth, outHeight,
+                )
+                val yuv = YuvImage(pixels, ImageFormat.NV21, outWidth, outHeight, null)
                 val buffer = ByteArrayOutputStream()
-                if (!yuv.compressToJpeg(Rect(0, 0, image.width, image.height), 70, buffer)) return@setOnImageAvailableListener
-                val rotated = if (rotateDegrees == 0 && !front) {
-                    fitJpeg(buffer.toByteArray())
-                } else {
-                    val raw = BitmapFactory.decodeByteArray(buffer.toByteArray(), 0, buffer.size())
-                    if (raw == null) null else {
-                        val matrix = Matrix().apply {
-                            postRotate(rotateDegrees.toFloat())
-                            // Фронталка приходит зеркальной: собеседник видит
-                            // перевёрнутую картинку (как в зеркале). Отражаем
-                            // горизонтально, чтобы картинка была как у обычной камеры.
-                            if (front) postScale(-1f, 1f)
-                        }
-                        val turned = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
-                        val framed = turned.toJpeg()
-                        if (turned !== raw) turned.recycle()
-                        raw.recycle()
-                        framed?.let { fitJpeg(it) }
-                    }
-                }
-                rotated?.let(onFrame)
+                if (!yuv.compressToJpeg(Rect(0, 0, outWidth, outHeight), 65, buffer)) return@setOnImageAvailableListener
+                val bytes = buffer.toByteArray()
+                if (bytes.size <= 52 * 1024) onFrame(bytes) else fitJpeg(bytes)?.let(onFrame)
             } catch (_: RuntimeException) {
                 // Один битый кадр не должен ронять захват.
             } catch (_: OutOfMemoryError) {
@@ -310,14 +334,14 @@ internal class ScreenCapturer(
     private var lastSigSentAt = 0L
 
     /** Сигнатура кадра 16×9 средней яркости: статичную демку не шлём кадрами впустую. */
-    private fun frameSignature(bmp: Bitmap): IntArray {
+    private fun frameSignature(pixels: ByteBuffer, stride: Int, width: Int, height: Int): IntArray {
         val out = IntArray(144)
         for (gy in 0 until 9) {
-            val y = ((gy + 0.5) * bmp.height / 9).toInt().coerceIn(0, bmp.height - 1)
+            val y = (2 * gy + 1) * height / 18
             for (gx in 0 until 16) {
-                val x = ((gx + 0.5) * bmp.width / 16).toInt().coerceIn(0, bmp.width - 1)
-                val p = bmp.getPixel(x, y)
-                out[gy * 16 + gx] = (((p shr 16) and 0xFF) * 77 + ((p shr 8) and 0xFF) * 150 + (p and 0xFF) * 29) shr 8
+                val x = (2 * gx + 1) * width / 32
+                val p = pixels.getInt(y * stride + x * 4)
+                out[gy * 16 + gx] = ((p and 0xFF) * 77 + ((p shr 8) and 0xFF) * 150 + ((p shr 16) and 0xFF) * 29) shr 8
             }
         }
         return out
@@ -411,6 +435,8 @@ internal class ScreenCapturer(
                 }
                 val plane = image.planes[0]
                 val buffer = plane.buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+                val sig = frameSignature(buffer, plane.rowStride, w, h)
+                if (sigUnchanged(sig) && now - lastSigSentAt < 900) return@setOnImageAvailableListener
                 val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                 bitmap = bmp
                 if (plane.rowStride == w * 4) {
@@ -434,20 +460,16 @@ internal class ScreenCapturer(
                         bmp.setPixels(pixels, 0, w, 0, y, w, 1)
                     }
                 }
-                // Статичная картинка: не кодируем и не шлём каждый кадр заново,
-                // keepalive раз в 900 мс (приёмник держит последний кадр).
-                val sigNow = android.os.SystemClock.elapsedRealtime()
-                val sig = frameSignature(bmp)
-                val unchanged = sigUnchanged(sig)
-                lastSig = sig
-                if (unchanged && sigNow - lastSigSentAt < 900) return@setOnImageAvailableListener
-                lastSigSentAt = sigNow
                 val jpeg = bmp.toJpeg()
                 if (jpeg != null) {
                     val stillCurrent = synchronized(lock) {
                         running && gen == generation && source === reader && myDisplayGen == displayGen
                     }
-                    if (stillCurrent) onFrame(jpeg)
+                    if (stillCurrent) {
+                        lastSig = sig
+                        lastSigSentAt = now
+                        onFrame(jpeg)
+                    }
                 }
             } catch (_: Exception) {
                 // Битый/устаревший кадр посреди пересоздания дисплея — просто пропускаем.

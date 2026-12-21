@@ -530,4 +530,5 @@
     <string name="belka_str_call_no_answer">无人接听</string>
     <string name="belka_str_call_ended">通话已结束</string>
     <string name="belka_str_call_ended_group">群组通话已结束</string>
+    <string name="belka_bootstrap_code">首位管理员验证码</string>
 </resources>

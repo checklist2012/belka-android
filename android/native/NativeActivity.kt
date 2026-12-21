@@ -55,6 +55,8 @@ import java.util.concurrent.Executors
 
 class NativeActivity : Activity() {
     internal val worker = Executors.newSingleThreadExecutor()
+    private val attachmentWorker = Executors.newSingleThreadExecutor()
+    private val videoFrames = VideoFrames()
     // Списки (чаты/друзья/серверы) не должны стоять в очереди за connect() и звонками.
     internal val netWorker = Executors.newFixedThreadPool(4) { runnable ->
         Thread(runnable, "belka-net").apply { isDaemon = true }
@@ -67,12 +69,13 @@ class NativeActivity : Activity() {
         } else if (current is Page.Members) show(current)
     }
     internal val prefs by lazy { getSharedPreferences("belka-native", MODE_PRIVATE) }
-    internal var connection: Connection? = null
-    internal var identity: Identity? = null
-    internal var calls: Calls? = null
+    @Volatile internal var connection: Connection? = null
+    @Volatile internal var identity: Identity? = null
+    @Volatile internal var calls: Calls? = null
     internal var network = Network.CLEAR
-    internal var serial = 0L
-    internal var page: Page = Page.Login
+    @Volatile internal var serial = 0L
+    @Volatile private var attachmentRevision = 0L
+    @Volatile internal var page: Page = Page.Login
     internal val history = ArrayDeque<Page>()
     internal var incoming: AlertDialog? = null
     internal var incomingId: Long? = null
@@ -601,18 +604,22 @@ class NativeActivity : Activity() {
         val name = input(L10n.t(R.string.belka_str_059))
         val password = input(L10n.t(R.string.belka_str_060), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val totp = input(L10n.t(R.string.belka_str_061), InputType.TYPE_CLASS_NUMBER).apply { visibility = View.GONE }
+        val bootstrap = input(L10n.t(R.string.belka_bootstrap_code), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+            .apply { visibility = View.GONE }
         val status = text("", 14, BelkaStyle.danger).apply { visibility = View.GONE }
         brand(content, "Belka", L10n.t(R.string.belka_str_063))
         content.addView(sectionLabel(L10n.t(R.string.belka_fmt_006, (connection?.network ?: network).label) + chosenInstanceName.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty()))
         name.setAutofillHints(View.AUTOFILL_HINT_USERNAME)
         password.setAutofillHints(View.AUTOFILL_HINT_PASSWORD)
-        listOf(name, password, totp).forEach(content::addView)
+        listOf(name, password, totp, bootstrap).forEach(content::addView)
         val enter = button(L10n.t(R.string.belka_str_064), primary = true) {}
         val register = button(L10n.t(R.string.belka_str_065)) {}
         fun submit(create: Boolean) {
             val username = name.text.toString().trim()
             val pass = password.text.toString()
             val code = totp.text.toString().trim()
+            val bootstrapCode = bootstrap.text.toString().trim()
+            bootstrap.text.clear()
             status.visibility = View.VISIBLE
             status.setTextColor(BelkaStyle.danger)
             if (username.isBlank() || pass.isBlank()) { status.text = L10n.t(R.string.belka_str_066); return }
@@ -622,7 +629,8 @@ class NativeActivity : Activity() {
             status.text = L10n.t(R.string.belka_str_067)
             request({ api ->
                 val credentials = Identity.credentials(username, pass, create)
-                if (code.isNotBlank()) credentials.put("totp_code", code)
+                if (create && bootstrapCode.isNotBlank()) credentials.put("bootstrap_code", bootstrapCode)
+                if (!create && code.isNotBlank()) credentials.put("totp_code", code)
                 val account = api.post(if (create) "/register" else "/login", credentials) as JSONObject
                 val person = Identity.open(account, pass, pins(api.network, api.baseUrl))
                 runCatching { SavedSession(this, api.network, api.baseUrl).write(
@@ -632,8 +640,15 @@ class NativeActivity : Activity() {
                 enter.isEnabled = true
                 register.isEnabled = true
                 if ((error as? RequestFailure)?.status == 428) { totp.visibility = View.VISIBLE; totp.requestFocus() }
+                val bootstrapRequired = create && (error as? RequestFailure)?.status == 403 &&
+                    (error.message.orEmpty().startsWith("bootstrap_required:") ||
+                        error.message.orEmpty().contains("код первого администратора"))
+                if (bootstrapRequired) {
+                    bootstrap.visibility = View.VISIBLE
+                    bootstrap.requestFocus()
+                }
                 status.setTextColor(BelkaStyle.danger)
-                status.text = error.message
+                status.text = if (bootstrapRequired) L10n.t(R.string.belka_bootstrap_code) else error.message
             }, done = ::enter)
         }
         enter.setOnClickListener { submit(false) }
@@ -671,7 +686,10 @@ class NativeActivity : Activity() {
     internal fun show(next: Page, remember: Boolean = false) {
         val oldChat = (page as? Page.Chat)?.place?.id
         val newChat = (next as? Page.Chat)?.place?.id
-        if (oldChat != newChat) replyTarget = null
+        if (oldChat != newChat) {
+            replyTarget = null
+            ++attachmentRevision
+        }
         if (remember && page != next) history.addLast(page)
         page = next
         messageAdapter = null
@@ -2347,24 +2365,16 @@ class NativeActivity : Activity() {
         }
     }
 
-    /**
-     * Кадр видео приходит с сокетного потока OkHttp сырыми байтами JPEG:
-     * декодируем там же, а на UI кладём только новейший кадр ключа (см. offerFrame).
-     * Всё остальное в event() трогает вьюхи/сервисы и обязано идти с главного потока.
-     */
     internal fun handleVideoFrame(userId: Long, kind: Int, bytes: ByteArray) {
         if (userId == 0L || (kind != 1 && kind != 2)) return
-        // Плейтов не видно вне страницы звонка: декодировать JPEG впустую
-        // (батарея/CPU) не нужно — при входе в звонок кадры придут заново.
         if (page != Page.Call) return
-        val bitmap = try {
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        } catch (_: Exception) {
-            null
-        } catch (_: OutOfMemoryError) {
-            null
-        } ?: return
-        offerFrame(userId * 10 + kind, userId, kind, bitmap)
+        val call = calls ?: return
+        val room = call.place?.id ?: return
+        val revision = serial
+        val key = userId * 10 + kind
+        videoFrames.offer(key, bytes, {
+            serial == revision && page == Page.Call && calls === call && call.place?.id == room
+        }) { bitmap -> offerFrame(key, userId, kind, bitmap) }
     }
 
     /** Кладёт кадр в pending и ставит один UI-runnable на ключ: устаревшие кадры схлопываются. */
@@ -3538,13 +3548,22 @@ class NativeActivity : Activity() {
     private fun sharePickedFileAfterWarning(uri: Uri) {
         val active = page as? Page.Chat ?: return
         val account = identity ?: return
+        val api = connection ?: return
         val placeId = active.place.id
+        val revision = attachmentRevision
+        val session = serial
         val maxBytes = 1024L * 1024 * 1024
-        worker.execute {
+        fun current(): Boolean = attachmentRevision == revision && serial == session &&
+            connection === api && identity === account &&
+            (page as? Page.Chat)?.place?.id == placeId
+        attachmentWorker.execute {
+            if (!current()) return@execute
             var displayName = L10n.t(R.string.belka_str_358)
             var mime: String? = null
-            val copied = File(cacheDir, "share-${System.currentTimeMillis()}")
+            var staged: File? = null
             try {
+                val copied = File.createTempFile("share-", ".tmp", cacheDir)
+                staged = copied
                 contentResolver.query(uri, null, null, null, null)?.use { cursor ->
                     val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
                     if (cursor.moveToFirst() && nameIndex >= 0) {
@@ -3557,6 +3576,7 @@ class NativeActivity : Activity() {
                         val buffer = ByteArray(64 * 1024)
                         var total = 0L
                         while (true) {
+                            if (!current() || Thread.currentThread().isInterrupted) return@execute
                             val read = input.read(buffer)
                             if (read < 0) break
                             total += read
@@ -3565,34 +3585,34 @@ class NativeActivity : Activity() {
                         }
                     }
                 } ?: error(L10n.t(R.string.belka_str_359))
+                if (!current()) return@execute
                 runOnUiThread { toast(L10n.t(R.string.belka_str_361)) }
                 val uploaded = runCatching {
                     FileShare.upload(copied, displayName, mime) { status ->
-                        runOnUiThread { toast(status) }
+                        if (!current()) throw java.io.InterruptedIOException()
+                        runOnUiThread { if (current()) toast(status) }
                     }
                 }.getOrElse { error ->
-                    runOnUiThread { toast(error.message ?: L10n.t(R.string.belka_str_363)) }
+                    runOnUiThread { if (current()) toast(error.message ?: L10n.t(R.string.belka_str_363)) }
                     return@execute
                 }
                 // Контекст операции неизменяем: поздний результат не должен
                 // уйти в другую комнату или под другим аккаунтом.
-                if (identity !== account) return@execute
-                val current = page as? Page.Chat
-                if (current?.place?.id != placeId) return@execute
+                if (!current()) return@execute
                 val text = FileShare.messageText(displayName, copied.length(), uploaded.url)
                 runCatching {
-                    val api = connection ?: error(L10n.t(R.string.belka_str_362))
                     val keys = api.get("/conversations/$placeId/keys") as JSONArray
+                    if (!current()) return@execute
                     api.post("/conversations/$placeId/messages", obj("payload" to account.encrypt(placeId, text, keys)))
                 }.onSuccess {
                     runOnUiThread {
-                        if (identity === account && (page as? Page.Chat)?.place?.id == placeId) reloadChat()
+                        if (current()) reloadChat()
                     }
                 }.onFailure { error -> runOnUiThread { toast(error.message) } }
-            } catch (error: Throwable) {
-                runOnUiThread { toast(error.message ?: L10n.t(R.string.belka_str_359)) }
+            } catch (error: Exception) {
+                runOnUiThread { if (current()) toast(error.message ?: L10n.t(R.string.belka_str_359)) }
             } finally {
-                copied.delete()
+                staged?.delete()
             }
         }
     }
@@ -4552,6 +4572,8 @@ class NativeActivity : Activity() {
 
     override fun onDestroy() {
         ++serial
+        attachmentWorker.shutdownNow()
+        videoFrames.close()
         stopCamera()
         stopScreen()
         incoming?.dismiss()

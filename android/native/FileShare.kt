@@ -60,7 +60,7 @@ internal object FileShare {
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)
         .callTimeout(180, TimeUnit.SECONDS)
-        .followRedirects(true)
+        .followRedirects(false)
         .build()
 
     private fun textReply(request: Request): String {
@@ -99,13 +99,15 @@ internal object FileShare {
     private fun uploadGofile(file: File, name: String, mime: String?, onProgress: (Float) -> Unit): String {
         val servers = JSONObject(textReply(Request.Builder().url(API).get().build()))
         val server = servers.optJSONObject("data")?.optJSONArray("servers")?.optJSONObject(0)
-            ?.optString("name")?.takeIf(String::isNotBlank)
+            ?.optString("name")?.takeIf { it.matches(Regex("[a-zA-Z0-9-]{1,63}")) }
             ?: throw IllegalStateException(L10n.t(R.string.belka_str_010))
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("file", name, CountingBody(file.asRequestBody(mime?.toMediaTypeOrNull()), onProgress))
             .build()
         val reply = JSONObject(textReply(Request.Builder().url("https://$server.gofile.io/contents/uploadfile").post(body).build()))
-        return reply.optJSONObject("data")?.optString("downloadPage")?.takeIf(String::isNotBlank)
+        return reply.optJSONObject("data")?.optString("downloadPage")?.takeIf {
+            it.startsWith("https://") && isGofile(it) && java.net.URI(it).userInfo == null
+        }
             ?: throw IllegalStateException(L10n.t(R.string.belka_str_011))
     }
 
