@@ -58,6 +58,7 @@ internal class Connection private constructor(
     private val yggFactory: ((Int) -> yggsocks.Proxy)? = null,
     val yggLogPath: String = "",
     val baseUrl: String = network.url,
+    private val refreshYggPeers: (() -> Unit)? = null,
 ) : Closeable {
     @Volatile var lastProbeError: String? = null
         private set
@@ -174,6 +175,10 @@ internal class Connection private constructor(
     // заново набирает пиров с другого конца списка.
     @Synchronized fun restartYgg(attempt: Int): Boolean {
         val factory = yggFactory ?: return false
+        // DNS may have been unavailable during the original startup, or the
+        // phone may now be on a different network. Refresh Android's system-DNS
+        // results once per restart batch, while keeping the old node alive.
+        runCatching { refreshYggPeers?.invoke() }
         // Сначала поднимаем новую ноду (пробуем соседние ротации), и только
         // потом гасим старую: раньше stop() шёл первым, и на время старта
         // SOCKS-порт был мёртв — звонок в этот момент обрывался гарантированно.
@@ -199,7 +204,7 @@ internal class Connection private constructor(
     fun retarget(newBaseUrl: String): Connection {
         val fresh = Connection(
             network, node, buildClient(node, cookies), cookies,
-            yggFactory, yggLogPath, newBaseUrl,
+            yggFactory, yggLogPath, newBaseUrl, refreshYggPeers,
         )
         fresh.yggConverged = yggConverged
         fresh.lastProbeError = lastProbeError
@@ -298,6 +303,83 @@ internal class Connection private constructor(
             return f.absolutePath
         }
 
+        private data class PeerResolution(
+            val index: Int,
+            val peers: List<String>,
+            val resolved: Boolean,
+        )
+
+        private fun resolveYggPeers(source: List<String>, logPath: String): List<String> {
+            if (source.isEmpty()) return source
+            val dnsPool = java.util.concurrent.Executors.newFixedThreadPool(16)
+            val completion =
+                java.util.concurrent.ExecutorCompletionService<PeerResolution>(dnsPool)
+            val resolved = arrayOfNulls<List<String>>(source.size)
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(18)
+            var resolvedHosts = 0
+            var addressCount = 0
+            var completed = 0
+            try {
+                source.forEachIndexed { index, peer ->
+                    completion.submit(java.util.concurrent.Callable<PeerResolution> {
+                        try {
+                            val uri = java.net.URI(peer)
+                            val rawHost = uri.host
+                            if (rawHost == null) {
+                                PeerResolution(index, listOf(peer), false)
+                            } else {
+                                val host = rawHost.removeSurrounding("[", "]")
+                                val addresses = java.net.InetAddress.getAllByName(host)
+                                    .distinctBy { it.hostAddress }
+                                    .sortedBy { if (it is java.net.Inet4Address) 0 else 1 }
+                                if (addresses.isEmpty()) {
+                                    PeerResolution(index, listOf(peer), false)
+                                } else {
+                                    val suffix = peer.substringAfter("://").substringAfter(rawHost)
+                                    val candidates = addresses.map { address ->
+                                        val ip = address.hostAddress ?: ""
+                                        val resolvedHost = if (address is java.net.Inet6Address) {
+                                            "[${ip.substringBefore('%')}]"
+                                        } else {
+                                            ip
+                                        }
+                                        "${uri.scheme}://$resolvedHost$suffix"
+                                    }
+                                    PeerResolution(index, candidates, true)
+                                }
+                            }
+                        } catch (_: Exception) {
+                            PeerResolution(index, listOf(peer), false)
+                        }
+                    })
+                }
+                while (completed < source.size) {
+                    val remaining = (deadline - System.nanoTime()).coerceAtLeast(0)
+                    val task = completion.poll(remaining, TimeUnit.NANOSECONDS) ?: break
+                    val result = task.get()
+                    resolved[result.index] = result.peers
+                    if (result.resolved) {
+                        resolvedHosts += 1
+                        addressCount += result.peers.size
+                    }
+                    completed += 1
+                }
+            } finally {
+                dnsPool.shutdownNow()
+            }
+            val output = source.indices.flatMap { index ->
+                resolved[index] ?: listOf(source[index])
+            }.distinct()
+            runCatching {
+                File(logPath).appendText(
+                    "${System.currentTimeMillis()} peer bootstrap " +
+                        "input=${source.size} resolved_hosts=$resolvedHosts addresses=$addressCount " +
+                        "pending=${source.size - completed}\n",
+                )
+            }
+            return output
+        }
+
         fun start(context: Context, network: Network, baseUrl: String = network.url): Connection {
             if (pinnedRouterDer == null) {
                 runCatching {
@@ -334,45 +416,17 @@ internal class Connection private constructor(
             // Резолвим хосты сами системным InetAddress: у Go-резолвера на части
             // Android/EMUI нет доступа к системному DNS, и часть пиров просто
             // не дозванивается (в логе ноды видны только первые подключившиеся).
-            // SNI при этом остаётся vk.ru, имя хоста для TLS не используется.
-            // Резолв пиров — параллельно: последовательно 73 DNS-запроса на слабом
-            // DNS давали секунды лишней задержки старта ноды.
-            val dnsPool = java.util.concurrent.Executors.newFixedThreadPool(16)
-            // Слабый мобильный DNS иногда отвечает позднее 3 секунд: если
-            // deadline истёк, Go-резолвер внутри gomobile может не видеть
-            // Android private DNS и остаётся без большинства TLS-пиров.
-            val dnsDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(12)
-            val completion = java.util.concurrent.ExecutorCompletionService<Pair<Int, String>>(dnsPool)
-            val resolvedPeers = tlsPeers.ifEmpty { rawPeers }.toMutableList()
-            try {
-                resolvedPeers.forEachIndexed { index, peer ->
-                    completion.submit(java.util.concurrent.Callable {
-                        index to runCatching {
-                            val uri = java.net.URI(peer)
-                            val host = uri.host ?: return@runCatching peer
-                            val addr = java.net.InetAddress.getAllByName(host)
-                                .firstOrNull { it is java.net.Inet4Address }
-                                ?: return@runCatching peer
-                            "tls://" + addr.hostAddress + peer.substringAfter("://").substringAfter(host)
-                        }.getOrDefault(peer)
-                    })
-                }
-                for (unused in resolvedPeers.indices) {
-                    val left = (dnsDeadline - System.nanoTime()).coerceAtLeast(0)
-                    val finished = completion.poll(left, TimeUnit.NANOSECONDS) ?: break
-                    val (index, address) = finished.get()
-                    resolvedPeers[index] = address
-                }
-            } finally {
-                dnsPool.shutdownNow()
-            }
-            val peerList = resolvedPeers
+            // Keep the TLS SNI query unchanged. Resolve all A and AAAA results
+            // (IPv4 first for compatibility), not just one IPv4 address.
             val url = java.net.URI(baseUrl)
             val host = url.host.removeSurrounding("[", "]")
             val port = url.port.toLong()
             val privateKey = JSONObject(saved.decodeToString()).getString("PrivateKey")
             // Лог ноды — в приватном каталоге приложения (filesDir).
             val logPath = yggLogPath(context)
+            val peerSource = tlsPeers.ifEmpty { rawPeers }
+            var peerList = resolveYggPeers(peerSource, logPath)
+            val refreshPeers = { peerList = resolveYggPeers(peerSource, logPath) }
             var currentKey = privateKey
             val factory: (Int) -> yggsocks.Proxy = { attempt ->
                 // После пары неудачных рестартов пробуем свежую идентичность:
@@ -413,7 +467,10 @@ internal class Connection private constructor(
                 }
             }
             val node = ygg ?: throw (lastError ?: IOException("Ygg node failed to start"))
-            return Connection(network, node, buildClient(node, cookies), cookies, factory, logPath, baseUrl)
+            return Connection(
+                network, node, buildClient(node, cookies), cookies,
+                factory, logPath, baseUrl, refreshPeers,
+            )
         }
     }
 }
