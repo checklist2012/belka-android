@@ -233,10 +233,17 @@ internal class Connection private constructor(
         // trust store and OkHttp hostname verification.
         @Volatile private var pinnedRouterDer: ByteArray? = null
 
-        private class PinnedRouterTrustManager(
+        // Android's X509TrustManagerExtensions discovers the hostname-aware
+        // overload reflectively when a domain-specific network security config
+        // is active. Keep this class/method public at the JVM level: a private
+        // wrapper exposing only the legacy 2-argument method fails the TLS
+        // handshake before OkHttp can apply hostname verification.
+        internal class PinnedRouterTrustManager(
             private val system: X509TrustManager,
             private val pinned: ByteArray?,
         ) : X509TrustManager {
+            private val systemExtensions = android.net.http.X509TrustManagerExtensions(system)
+
             override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
                 val leaf = chain?.firstOrNull()
                 if (leaf != null && pinned != null && leaf.encoded.contentEquals(pinned)) {
@@ -245,6 +252,26 @@ internal class Connection private constructor(
                 }
                 system.checkServerTrusted(chain, authType)
             }
+
+            /**
+             * Required by Android for domain-specific Network Security Config.
+             * Delegate the non-pinned case to the platform extension so its
+             * trust anchors and policy are selected for the actual host.
+             */
+            @Suppress("unused")
+            fun checkServerTrusted(
+                chain: Array<X509Certificate>,
+                authType: String,
+                host: String,
+            ): List<X509Certificate> {
+                val leaf = chain.firstOrNull()
+                if (leaf != null && pinned != null && leaf.encoded.contentEquals(pinned)) {
+                    leaf.checkValidity()
+                    return chain.toList()
+                }
+                return systemExtensions.checkServerTrusted(chain, authType, host)
+            }
+
             override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) =
                 system.checkClientTrusted(chain, authType)
             override fun getAcceptedIssuers(): Array<X509Certificate> = system.acceptedIssuers
