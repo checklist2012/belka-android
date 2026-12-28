@@ -22,24 +22,28 @@ import java.util.concurrent.TimeUnit
 internal data class VoicePlace(val id: Long, val name: String, val kind: String, val server: Long? = null)
 
 internal class Calls(
-    private val context: Context, @Volatile private var network: Connection, private val identity: Identity,
-    private val worker: ExecutorService, update: (String, JSONObject) -> Unit,
+    initialContext: Context, @Volatile private var network: Connection, private val identity: Identity,
+    update: (String, JSONObject) -> Unit,
     // Кадры видео идут отдельным колбэком с сырыми байтами: раньше каждый кадр
     // гонялся через Base64-строку и JSONObject (лишние аллокации на 10+ fps).
     videoFrame: (Long, Int, ByteArray) -> Unit = { _, _, _ -> },
     private val rtcConfig: JSONObject = JSONObject(),
-    private val onYggStall: () -> Unit = {},
 ) : Closeable {
     // Activity пересоздаётся при возврате из многозадачности: старый Calls
     // переживает вместе с соединением, но колбэки должны указывать на новую
     // Activity, иначе события и кадры уходят в мёртвый объект.
+    private val context = initialContext.applicationContext
+    private var activity = java.lang.ref.WeakReference(initialContext as? android.app.Activity)
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "belka-calls-net").apply { isDaemon = true } }
     @Volatile private var update: (String, JSONObject) -> Unit = update
     @Volatile private var videoFrame: (Long, Int, ByteArray) -> Unit = videoFrame
 
     internal fun rebind(
+        newContext: Context,
         newUpdate: (String, JSONObject) -> Unit,
         newFrame: (Long, Int, ByteArray) -> Unit,
     ) {
+        activity = java.lang.ref.WeakReference(newContext as? android.app.Activity)
         update = newUpdate
         videoFrame = newFrame
     }
@@ -134,9 +138,8 @@ internal class Calls(
             // /rtc-config требует cookie: читаем его после входа, на фоновом
             // потоке, и только потом поднимаем WebSocket — тогда ростер не
             // застанет WebRTC-приёмник неинициализированным.
-            val config = runCatching { network.get("/rtc-config") as JSONObject }
-                .getOrDefault(rtcConfig)
-            val receiver = if (config.optString("mediaTransport") == "webrtc") {
+            val config = if (rtcConfig.length() > 0) rtcConfig else runCatching { network.get("/rtc-config") as JSONObject }.getOrDefault(rtcConfig)
+            val receiver = rtc ?: if (config.optString("mediaTransport") == "webrtc") {
                 runCatching {
                     RtcAudio(context, config, { target, signal ->
                         voiceSignal(target, JSONObject().put("rtc", signal))
@@ -151,7 +154,7 @@ internal class Calls(
             main.post {
                 connecting.set(false)
                 if (closed) { receiver?.close(); return@post }
-                rtc?.close()
+                if (rtc !== receiver) rtc?.close()
                 rtc = receiver
                 socket = network.socket("/ws", object : WebSocketListener() {
             override fun onOpen(ws: WebSocket, response: Response) = dispatch(ws) {
@@ -261,7 +264,8 @@ internal class Calls(
     }
 
     private fun offline(ws: WebSocket) = dispatch(ws) {
-        if (swapping) return@dispatch
+        if (swapping || socket !== ws) return@dispatch
+        socket = null
         connected = false
         update("connection_lost", obj())
         reconnectAttempts += 1
@@ -280,7 +284,7 @@ internal class Calls(
             }
         }
         val delay = minOf(30_000L, 1000L shl minOf(reconnectAttempts - 1, 5)) + kotlin.random.Random.nextLong(500L)
-        main.postDelayed({ if (!closed && socket === ws) connect() }, delay)
+        main.postDelayed({ if (!closed && socket == null) connect() }, delay)
     }
 
     private fun command(type: String, id: Long, extra: JSONObject = obj()): Boolean =
@@ -350,10 +354,8 @@ internal class Calls(
             manager.registerAudioDeviceCallback(routeWatcher, main)
             watchingRoutes = true
             if (android.os.Build.VERSION.SDK_INT >= 31 &&
-                context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
-                context is android.app.Activity
-            ) {
-                context.requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 13)
+                context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                activity.get()?.requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 13)
             }
             applyAudioRoute()
             // При принятии входящего звонка BT-устройство может ещё не
@@ -408,14 +410,17 @@ internal class Calls(
         if (android.os.Build.VERSION.SDK_INT >= 31) {
             runCatching {
                 val devices = manager.availableCommunicationDevices
-                val bluetooth = devices.firstOrNull {
-                    it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-                        it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET
-                }
+                val wired = devices.firstOrNull { it.type in listOf(
+                    android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                    android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                    android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
+                    android.media.AudioDeviceInfo.TYPE_USB_DEVICE) }
+                val bluetooth = devices.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET }
+                    ?: devices.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
                 val speaker = devices.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
                 val earpiece = devices.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
                 // A connected headset takes priority; otherwise respect speaker/earpiece choice.
-                val selected = bluetooth ?: if (loudspeaker) speaker else earpiece
+                val selected = wired ?: bluetooth ?: if (loudspeaker) speaker else earpiece
                 if (selected != null) manager.setCommunicationDevice(selected)
             }
         } else {
@@ -433,7 +438,14 @@ internal class Calls(
     }
 
     fun refreshAudioRoute() {
-        if (place != null) applyAudioRoute()
+        if (place != null) {
+            applyAudioRoute()
+            if (microphoneAllowed) audio?.microphone()
+        }
+    }
+
+    fun reconnectIfNeeded() {
+        if (!closed && !connected && socket == null) connect()
     }
 
     fun sendVideoFrame(kind: Int, jpeg: ByteArray) {
@@ -616,7 +628,6 @@ internal class Calls(
                 refreshKeys(id)
                 broadcastVideoState()
                 data.optJSONArray("users")?.let { users ->
-                    android.util.Log.d("belka-rtc", "roster received, rtc=${rtc != null}")
                     val ids = (0 until users.length()).map { users.optLong(it) }.filter { it != 0L }
                     activeParticipants = ids.filter { it != identity.id }
                     for (id in ids) sendScreenWatchTo(id)
@@ -627,7 +638,6 @@ internal class Calls(
                 val from = data.optLong("from_user")
                 val payload = data.optJSONObject("signal")?.optJSONObject("rtc")
                 if (from != 0L && payload != null) {
-                    android.util.Log.d("belka-rtc", "signal from $from kind=${payload.optString("type").ifBlank { "rtc" }}")
                     rtc?.onSignal(from, payload)
                 }
             }
@@ -755,8 +765,10 @@ internal class Calls(
         val channel = media ?: return
         val room = place?.id ?: return
         if (!mediaReady || channel.queueSize() > 12_000) return
-        val compressed = VoiceCodec.encode(frame, 0, true)
+        val compressed = VoiceCodec.encode(frame, 0)
+        val queuedAt = android.os.SystemClock.elapsedRealtime()
         sendQueue.execute {
+            if (android.os.SystemClock.elapsedRealtime() - queuedAt > 120L) return@execute
             if (channel !== media || !mediaReady || channel.queueSize() > 12_000) return@execute
             // Only send to peers who actually have a voice seat.
             val peers = mediaParticipants ?: activeParticipants.associateWith { false }
@@ -777,5 +789,7 @@ internal class Calls(
         socket = null
         clearRoom()
         sendQueue.shutdownNow()
+        worker.shutdownNow()
+        activity.clear()
     }
 }

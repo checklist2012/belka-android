@@ -58,20 +58,28 @@ internal class Connection private constructor(
     private val yggFactory: ((Int, Boolean) -> yggsocks.Proxy)? = null,
     val yggLogPath: String = "",
     val baseUrl: String = network.url,
+    private val saveRoute: (() -> Unit)? = null,
 ) : Closeable {
     @Volatile private var closed = false
     private val recovering = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile private var lastRecoveryAt = 0L
+    @Volatile private var recoveryCandidate: Connection? = null
     @Volatile var lastProbeError: String? = null
         private set
     // Ygg-нода уже сошлась хотя бы раз: транспорт можно переиспользовать
     // для другого инстанса той же сети, не пересоздавая ноду.
     @Volatile var yggConverged = false
     fun get(path: String): Any = request(path, null)
-    fun post(path: String, data: JSONObject = JSONObject()): Any = request(path, data)
+    fun post(path: String, data: JSONObject = JSONObject()): Any {
+        val message = path.startsWith("/conversations/") && path.endsWith("/messages")
+        val body = if (message && !data.has("request_id")) JSONObject(data.toString())
+            .put("request_id", java.util.UUID.randomUUID().toString()) else data
+        return request(path, body)
+    }
     fun delete(path: String): Any = request(path, null, delete = true)
     fun delete(path: String, data: JSONObject): Any = request(path, data, delete = true)
     fun probe(): Boolean {
+        if (closed || Thread.currentThread().isInterrupted) return false
         return try {
             fun fetch(path: String): Pair<Int, String> {
                 val call = client.newCall(Request.Builder().url(baseUrl + path).build())
@@ -97,7 +105,9 @@ internal class Connection private constructor(
         require(path.startsWith('/') && !path.startsWith("//"))
         // Идемпотентные GET повторяем один раз после обрыва сети/маршрута:
         // на мобильной сети соединение часто умирает ровно в момент запроса.
-        val attempts = if (data == null && !delete) 2 else 1
+        val idempotentMessage = !delete && path.startsWith("/conversations/") &&
+            path.endsWith("/messages") && data?.has("request_id") == true
+        val attempts = if ((data == null && !delete) || idempotentMessage) 2 else 1
         var lastError: Exception? = null
         for (attempt in 1..attempts) {
             try {
@@ -111,7 +121,12 @@ internal class Connection private constructor(
                     if (!reply.isSuccessful) throw RequestFailure(reply.code, text.ifBlank { L10n.t(R.string.belka_fmt_001, reply.code) })
                     if (text.isBlank()) JSONObject.NULL else JSONTokener(text).nextValue()
                 }
+            } catch (error: RequestFailure) {
+                if (!idempotentMessage || error.status !in listOf(502,503,504) || attempt == attempts) throw error
+                lastError = error
+                Thread.sleep(700)
             } catch (error: IOException) {
+                if (closed || Thread.currentThread().isInterrupted) throw error
                 lastError = error
                 if (attempt < attempts) Thread.sleep(700)
             }
@@ -178,7 +193,7 @@ internal class Connection private constructor(
     // заново набирает пиров с другого конца списка.
     fun restartYgg(attempt: Int): Boolean {
         val factory = yggFactory ?: return false
-        if (closed || !recovering.compareAndSet(false, true)) return false
+        if (Thread.currentThread().isInterrupted || closed || !recovering.compareAndSet(false, true)) return false
         try {
             val now = android.os.SystemClock.elapsedRealtime()
             if (yggConverged && lastRecoveryAt != 0L && now - lastRecoveryAt < 45_000) return false
@@ -190,7 +205,8 @@ internal class Connection private constructor(
                 fresh.stop()
                 return false
             }
-            if (!trial.probe()) {
+            recoveryCandidate = trial
+            if (closed || Thread.currentThread().isInterrupted || !trial.probe()) {
                 lastProbeError = trial.lastProbeError
                 trial.close()
                 return false
@@ -200,11 +216,12 @@ internal class Connection private constructor(
                     trial.close()
                     return false
                 }
+                recoveryCandidate = null
                 val old = node
                 val oldClient = client
                 node = fresh
                 client = trial.client
-                yggConverged = true
+                markYggReady()
                 lastProbeError = null
                 oldClient.dispatcher.cancelAll()
                 oldClient.connectionPool.evictAll()
@@ -212,6 +229,7 @@ internal class Connection private constructor(
             }
             return true
         } finally {
+            recoveryCandidate = null
             recovering.set(false)
         }
     }
@@ -221,10 +239,12 @@ internal class Connection private constructor(
      * и cookie-jar, новый OkHttp-клиент. Старый клиент гасится без остановки
      * ноды — смена инстанса внутри сети сеть не переподключает.
      */
+    fun markYggReady() { if (network == Network.YGG) { yggConverged = true; saveRoute?.invoke() } }
+
     fun retarget(newBaseUrl: String): Connection {
         val fresh = Connection(
             network, node, buildClient(node, cookies), cookies,
-            yggFactory, yggLogPath, newBaseUrl,
+            yggFactory, yggLogPath, newBaseUrl, saveRoute,
         )
         fresh.yggConverged = yggConverged
         fresh.lastProbeError = lastProbeError
@@ -240,9 +260,15 @@ internal class Connection private constructor(
     }
     fun clearCookies() { cookies.replace(emptyList()) }
 
+    fun cancelRequests() {
+        client.dispatcher.cancelAll()
+        recoveryCandidate?.client?.dispatcher?.cancelAll()
+    }
+
     @Synchronized override fun close() {
         if (closed) return
         closed = true
+        recoveryCandidate?.close()
         client.dispatcher.cancelAll()
         client.connectionPool.evictAll()
         node?.stop()
@@ -474,9 +500,14 @@ internal class Connection private constructor(
             // Лог ноды — в приватном каталоге приложения (filesDir).
             val logPath = yggLogPath(context)
             val peerSource = tlsPeers.ifEmpty { rawPeers }.distinct()
+            val routePrefs = context.getSharedPreferences("belka-ygg-routes", Context.MODE_PRIVATE)
+            val routeKey = "peer-offset-" + baseUrl
+            val baseOffset = routePrefs.getInt(routeKey, 0).coerceAtLeast(0)
+            val candidateOffset = java.util.concurrent.atomic.AtomicInteger(baseOffset)
             val factory: (Int, Boolean) -> yggsocks.Proxy = { attempt, temporary ->
                 val key = if (temporary) JSONObject(Yggsocks.generateIdentity().decodeToString()).getString("PrivateKey") else privateKey
-                val drop = if (peerSource.isEmpty()) 0 else (attempt * 6) % peerSource.size
+                val drop = if (peerSource.isEmpty()) 0 else ((baseOffset.toLong() + attempt.toLong() * 8) % peerSource.size).toInt()
+                candidateOffset.set(drop)
                 val group = (peerSource.drop(drop) + peerSource.take(drop)).take(8)
                 val peers = JSONArray(resolveYggPeers(group, ""))
                 val settings = obj(
@@ -494,6 +525,7 @@ internal class Connection private constructor(
             var ygg: yggsocks.Proxy? = null
             var lastError: Exception? = null
             for (attempt in 0..8) {
+                if (Thread.currentThread().isInterrupted) throw InterruptedException("Ygg start cancelled")
                 try {
                     ygg = factory(attempt, false)
                     break
@@ -504,7 +536,7 @@ internal class Connection private constructor(
             val node = ygg ?: throw (lastError ?: IOException("Ygg node failed to start"))
             return Connection(
                 network, node, buildClient(node, cookies), cookies,
-                factory, logPath, baseUrl,
+                factory, logPath, baseUrl, { routePrefs.edit().putInt(routeKey, candidateOffset.get()).apply() },
             )
         }
     }

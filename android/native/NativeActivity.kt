@@ -55,6 +55,39 @@ import java.util.concurrent.Executors
 
 class NativeActivity : Activity() {
     internal val worker = Executors.newSingleThreadExecutor()
+    private val connectWorker = Executors.newSingleThreadExecutor()
+    private var connectFuture: java.util.concurrent.Future<*>? = null
+    @Volatile private var connectingCandidate: Connection? = null
+    private var yggWatchdogThread: Thread? = null
+    private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
+
+    private fun watchNetworkChanges() {
+        if (networkCallback != null) return
+        val manager = getSystemService(android.net.ConnectivityManager::class.java)
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                mainHandler.post { if (!isDestroyed) calls?.reconnectIfNeeded() }
+            }
+        }
+        runCatching { manager.registerDefaultNetworkCallback(callback) }
+            .onSuccess { networkCallback = callback }
+    }
+
+    private fun cancelConnect() {
+        connectFuture?.cancel(true)
+        connectFuture = null
+        val candidate = connectingCandidate
+        connectingCandidate = null
+        if (candidate != null) {
+            candidate.cancelRequests()
+            kotlin.concurrent.thread(name = "belka-cancel-connect", isDaemon = true) { runCatching { candidate.close() } }
+        }
+    }
+
+    private fun checkConnect(attempt: Long) {
+        if (serial != attempt || Thread.currentThread().isInterrupted || isDestroyed)
+            throw InterruptedException("Connection superseded")
+    }
     private val attachmentWorker = Executors.newSingleThreadExecutor()
     private val videoFrames = VideoFrames()
     // Списки (чаты/друзья/серверы) не должны стоять в очереди за connect() и звонками.
@@ -121,8 +154,14 @@ class NativeActivity : Activity() {
     internal var pendingChatOpen: Long = -1
     // Точный текст своих сообщений: используется, если расшифровка own-конверта
     // не удалась (эмодзи в таком сообщении иначе пропадали из своего пузыря).
-    internal val ownDraftCache = HashMap<Long, String>()
-    private val chatDrafts = HashMap<Long, String>()
+    internal val ownDraftCache = object : LinkedHashMap<Long, String>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, String>?): Boolean = size > 256
+    }
+    private val chatDrafts = object : LinkedHashMap<Long, String>(128, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, String>?): Boolean = size > 128
+    }
+    private data class MessageRetry(val content: String, val id: String, val at: Long)
+    private val messageRetries = LinkedHashMap<Long, MessageRetry>()
     private var currentComposer: android.widget.EditText? = null
 
     private data class Retained(
@@ -130,11 +169,13 @@ class NativeActivity : Activity() {
         val page: Page, val history: ArrayDeque<Page>,
         val chosenInstanceName: String, val transportUrl: String,
         val instanceCache: Map<Network, List<Pair<String, String>>>,
+        val drafts: Map<Long, String>, val retries: Map<Long, MessageRetry>,
     )
 
     override fun onRetainNonConfigurationInstance(): Any? = Retained(
         connection, identity, calls, page, ArrayDeque(history),
         chosenInstanceName, transportUrl, instanceCache,
+        LinkedHashMap(chatDrafts), LinkedHashMap(messageRetries),
     )
     internal var updateLatestCode = 0L
     internal var updateLatestName = ""
@@ -237,6 +278,7 @@ class NativeActivity : Activity() {
         L10n.app = this
         myDisplayName = prefs.getString("myDisplayName", "").orEmpty()
         super.onCreate(savedInstanceState)
+        watchNetworkChanges()
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         BelkaStyle.applyTheme(prefs.getInt("theme", 0))
         window.statusBarColor = BelkaStyle.background
@@ -257,7 +299,10 @@ class NativeActivity : Activity() {
             chosenInstanceName = state.chosenInstanceName
             transportUrl = state.transportUrl
             instanceCache = state.instanceCache
-            calls?.rebind(::event, ::handleVideoFrame)
+            chatDrafts.putAll(state.drafts)
+            messageRetries.putAll(state.retries)
+            calls?.rebind(this, ::event, ::handleVideoFrame)
+            startYggWatchdog()
             // Смена языка пересоздаёт активити: onDestroy остановил рингтон,
             // а входящий звонок жил в сохранённом Calls. Показываем его заново.
             calls?.let { client ->
@@ -357,7 +402,9 @@ class NativeActivity : Activity() {
         afterConnect: ((Network, String, String) -> Unit)? = null,
     ) {
         val previous = connection
+        cancelConnect()
         chatDrafts.clear()
+        messageRetries.clear()
         currentComposer = null
         calls?.close()
         calls = null
@@ -371,7 +418,8 @@ class NativeActivity : Activity() {
         page = Page.Login
         val attempt = ++serial
         center(L10n.t(R.string.belka_fmt_003, next.label))
-        worker.execute {
+        connectingCandidate = previous
+        connectFuture = connectWorker.submit {
             // Тот же транспорт (та же сеть, нода уже сошлась): не гасим
             // предыдущее соединение, а переиспользуем транспорт под новый адрес.
             val reusable = previous?.takeIf {
@@ -380,6 +428,7 @@ class NativeActivity : Activity() {
             if (reusable == null) previous?.close()
             var live: Connection? = null
             try {
+                checkConnect(attempt)
                 var target = next
                 val urlForNext = instanceUrl ?: instanceFor(next).first
                 var usedUrl = urlForNext
@@ -390,12 +439,15 @@ class NativeActivity : Activity() {
                     reuseSameUrl -> reusable
                     else -> reusable.retarget(urlForNext)
                 }
+                checkConnect(attempt)
+                connectingCandidate = live
                 try {
                     if (!reuseSameUrl) {
-                        if (target == Network.YGG) awaitYgg(live) else require(live.probe()) { L10n.t(R.string.belka_str_027) }
+                        if (target == Network.YGG) awaitYgg(live, attempt) else require(live.probe()) { L10n.t(R.string.belka_str_027) }
                     }
-                    live.yggConverged = live.yggConverged || target == Network.YGG
+                    if (target == Network.YGG) live.markYggReady()
                 } catch (error: Exception) {
+                    checkConnect(attempt)
                     if (target == Network.CLEAR) {
                         live.close()
                         target = Network.YGG
@@ -404,19 +456,26 @@ class NativeActivity : Activity() {
                         runOnUiThread { if (serial == attempt) center(L10n.t(R.string.belka_str_028)) }
                         if (previous !== null && previous !== live) previous.close()
                         live = Connection.start(this, target, usedUrl)
-                        awaitYgg(live)
-                        live.yggConverged = true
+                        checkConnect(attempt)
+                        connectingCandidate = live
+                        awaitYgg(live, attempt)
+                        live.markYggReady()
                     } else {
                         // A different instance has a different account database; require explicit selection.
                         throw error
                     }
                 }
+                checkConnect(attempt)
                 val ready = live
-                rtcConfig = runCatching { ready.get("/rtc-config") as JSONObject }.getOrDefault(JSONObject())
+                val nextRtcConfig = runCatching { ready.get("/rtc-config") as JSONObject }.getOrDefault(JSONObject())
+                checkConnect(attempt)
                 val previousIdentity = if (afterConnect == null) restore(ready) else null
+                checkConnect(attempt)
                 runOnUiThread {
                     if (serial != attempt || isDestroyed) kotlin.concurrent.thread(name = "belka-close") { ready.close() }
                     else {
+                        connectingCandidate = null
+                        rtcConfig = nextRtcConfig
                         network = target
                         chosenInstanceName = if (usedUrl == target.url) "" else usedInstanceName.ifBlank { instanceFor(target).second }
                         saveInstance(target, usedUrl, chosenInstanceName)
@@ -434,6 +493,7 @@ class NativeActivity : Activity() {
                 }
             } catch (error: Exception) {
                 live?.close()
+                if (connectingCandidate === live) connectingCandidate = null
                 runOnUiThread {
                     if (serial == attempt && !isDestroyed) {
                         val actions = mutableListOf<Pair<String, () -> Unit>>(
@@ -458,10 +518,10 @@ class NativeActivity : Activity() {
     internal fun startYggWatchdog() {
         if (yggWatchdogStarted) return
         yggWatchdogStarted = true
-        kotlin.concurrent.thread(name = "belka-ygg-watchdog") {
+        yggWatchdogThread = kotlin.concurrent.thread(name = "belka-ygg-watchdog", isDaemon = true) {
             var failures = 0
             while (!isDestroyed) {
-                Thread.sleep(60_000)
+                try { Thread.sleep(60_000) } catch (_: InterruptedException) { break }
                 if (calls?.connected == true) { failures = 0; continue }
                 val api = connection ?: continue
                 if (api.network != Network.YGG) { failures = 0; continue }
@@ -506,7 +566,7 @@ class NativeActivity : Activity() {
     internal fun enter(user: Identity) {
         val api = connection ?: return
         identity = user
-        calls = Calls(this, api, user, worker, ::event, ::handleVideoFrame, rtcConfig, ::handleYggStall).also { client ->
+        calls = Calls(this, api, user, ::event, ::handleVideoFrame, rtcConfig).also { client ->
             client.prepareMicrophone(hasMic())
             client.connect()
         }
@@ -540,7 +600,7 @@ class NativeActivity : Activity() {
         }
     }
 
-    internal fun awaitYgg(candidate: Connection) {
+    internal fun awaitYgg(candidate: Connection, attemptId: Long) {
         // Ноде нужно время на схождение маршрутов до сервера. Раньше рестарт
         // каждые ~9 секунд вечно обнулял конвергенцию: в логе ноды шли циклы
         // «несколько пиров подключились -> Stopping...» без единого доходимого
@@ -553,7 +613,9 @@ class NativeActivity : Activity() {
         var restartInterval = 45_000L
         var attempt = 0
         while (true) {
+            checkConnect(attemptId)
             val probeOk = candidate.probe()
+            checkConnect(attemptId)
             if (probeOk) return
             last = IllegalStateException(
                 candidate.lastProbeError?.let { L10n.t(R.string.belka_fmt_040, it) } ?: L10n.t(R.string.belka_str_041),
@@ -567,7 +629,7 @@ class NativeActivity : Activity() {
                 candidate.restartYgg(attempt)
                 val number = attempt
                 runOnUiThread {
-                    if (!isDestroyed) center(L10n.t(R.string.belka_str_029), L10n.t(R.string.belka_fmt_041, number))
+                    if (!isDestroyed && serial == attemptId) center(L10n.t(R.string.belka_str_029), L10n.t(R.string.belka_fmt_041, number))
                 }
             }
             Thread.sleep(400)
@@ -1707,13 +1769,18 @@ class NativeActivity : Activity() {
                     .put("author", reply.author)
                     .put("text", reply.body.take(240)))
                 .put("text", value).toString()
+            val now = android.os.SystemClock.elapsedRealtime()
+            messageRetries.entries.removeAll { now - it.value.at > 3_600_000L }
+            val requestId = messageRetries[room]?.takeIf { it.content == encryptedText }?.id ?: java.util.UUID.randomUUID().toString()
+            if (messageRetries.size >= 128 && !messageRetries.containsKey(room)) messageRetries.remove(messageRetries.keys.first())
+            messageRetries[room] = MessageRetry(encryptedText, requestId, now)
             draft.text.clear()
             replyTarget = null
             replyBanner.visibility = View.GONE
             var sentId = -1L
             request({ api ->
                 val keys = api.get("/conversations/$room/keys") as JSONArray
-                val sent = api.post("/conversations/$room/messages", obj("payload" to person.encrypt(room, encryptedText, keys))) as? JSONObject
+                val sent = api.post("/conversations/$room/messages", obj("payload" to person.encrypt(room, encryptedText, keys), "request_id" to requestId)) as? JSONObject
                 sentId = sent?.optLong("id") ?: -1L
                 sent
             }, onError = sendError@{
@@ -1732,6 +1799,7 @@ class NativeActivity : Activity() {
                 }
                 toast(it.message)
             }) {
+                if (identity === person && messageRetries[room]?.id == requestId) messageRetries.remove(room)
                 if (sentId > 0) ownDraftCache[sentId] = value
                 send.isEnabled = true
                 reloadChat()
@@ -4586,6 +4654,7 @@ class NativeActivity : Activity() {
     override fun onResume() {
         super.onResume()
         calls?.refreshAudioRoute()
+        calls?.reconnectIfNeeded()
         // Вернулись из системных настроек «установка из неизвестных источников»?
         if (updatePendingInstall) {
             updatePendingInstall = false
@@ -4595,6 +4664,11 @@ class NativeActivity : Activity() {
 
     override fun onDestroy() {
         ++serial
+        cancelConnect()
+        connectWorker.shutdownNow()
+        yggWatchdogThread?.interrupt()
+        networkCallback?.let { callback -> runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(callback) } }
+        networkCallback = null
         attachmentWorker.shutdownNow()
         videoFrames.close()
         stopCamera()
@@ -4610,10 +4684,10 @@ class NativeActivity : Activity() {
         if (!isChangingConfigurations) {
             if (callForeground) stopService(Intent(this, CallService::class.java))
             calls?.close()
-            connection?.let { active -> worker.execute { active.close() } }
-            worker.shutdown()
-            netWorker.shutdown()
+            connection?.let { active -> active.cancelRequests(); kotlin.concurrent.thread(name = "belka-close", isDaemon = true) { active.close() } }
         }
+        worker.shutdownNow()
+        netWorker.shutdownNow()
         super.onDestroy()
     }
 }

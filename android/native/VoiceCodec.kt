@@ -13,11 +13,11 @@ internal object VoiceCodec {
             index=(index+changes[code and 7]).coerceIn(0,88)
         }
     }
-    fun encode(pcm:ByteArray,kind:Int,highQuality:Boolean = true):ByteArray {
+    fun encode(pcm:ByteArray,kind:Int):ByteArray {
         val src=ShortArray(480)
         ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(src)
-        val n=if(kind==0 && !highQuality) 240 else 480
-        fun sample(i:Int)=if(n==240) (src[2*i].toInt()+src[2*i+1].toInt())/2 else src[i].toInt()
+        val n=480
+        fun sample(i:Int)=src[i].toInt()
         var index=0
         val maxDiff=(1..7).maxOf { kotlin.math.abs(sample(it)-sample(it-1)) }
         while(index<88 && steps[index]*2<maxDiff) index++
@@ -40,7 +40,7 @@ internal object VoiceCodec {
         return out
     }
     fun decode(bytes:ByteArray,kind:Int):ByteArray? {
-        val n=if(kind==0 && bytes.size==124) 240 else 480
+        val n=480
         if(bytes.size!=4+n/2 || bytes[2].toInt() !in 0..88 || bytes[3].toInt()!=0) return null
         val state=State(ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).short.toInt(),bytes[2].toInt())
         val src=ShortArray(n);src[0]=state.predictor.toShort()
@@ -51,7 +51,6 @@ internal object VoiceCodec {
         val out=ByteBuffer.allocate(960).order(ByteOrder.LITTLE_ENDIAN)
         for(i in 0 until n) {
             out.putShort(src[i])
-            if(n==240) out.putShort(((src[i].toInt()+src[minOf(i+1,n-1)].toInt())/2).toShort())
         }
         return out.array()
     }

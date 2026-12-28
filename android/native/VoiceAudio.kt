@@ -35,6 +35,9 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
         private var lastArrival = 0L
         // Адаптивный предбуфер: 60 мс на хорошей сети, до ~320 мс при джиттере.
         private var target = PRIME
+        private var stableFrames = 0
+        private var lastSample = 0
+        private var recovering = true
         @Synchronized fun put(frame: ShortArray) {
             val now = android.os.SystemClock.elapsedRealtime()
             if (lastArrival > 0L) {
@@ -42,11 +45,15 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
                 if (gap > 500L) {
                     // После долгого обрыва начинаем с чистого предбуфера.
                     target = PRIME
+                    frames.clear()
+                    primed = false
+                    stableFrames = 0
                 } else if (gap > 45L) {
                     target = maxOf(target, ((gap / 20L).toInt() + 2).coerceIn(PRIME, MAX_QUEUE - 2))
-                } else if (gap <= 26L && target > PRIME) {
-                    target -= 1
-                }
+                    stableFrames = 0
+                } else if (gap <= 28L) {
+                    if (++stableFrames >= 50) { target = maxOf(PRIME, target - 1); stableFrames = 0 }
+                } else stableFrames = 0
             }
             lastArrival = now
             // Раньше просроченные кадры лежали в очереди и после обрыва
@@ -62,17 +69,37 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
                 primed = false
             }
             if (frames.isEmpty()) primed = false
-            if (!primed && frames.size < target && (frames.isEmpty() || now - frames.first().at < 60L)) return null
+            if (!primed && frames.size < target && (frames.isEmpty() || now - frames.first().at < target * 20L)) {
+                recovering = true
+                if (lastSample == 0) return null
+                val tail = ShortArray(FRAME) { i -> if (i < 192) (lastSample * (192 - i) / 192).toShort() else 0 }
+                lastSample = 0
+                recovering = true
+                return tail
+            }
             primed = true
-            return frames.pollFirst()?.samples
+            val samples = frames.pollFirst()?.samples ?: return null
+            if (recovering) {
+                for (i in 0 until 192) samples[i] = (samples[i].toInt() * (i + 1) / 192).toShort()
+                recovering = false
+            }
+            lastSample = samples.last().toInt()
+            return samples
         }
-        @Synchronized fun reset() { frames.clear(); primed = false; lastArrival = 0L; target = PRIME }
+        @Synchronized fun reset() { frames.clear(); primed = false; lastArrival = 0L; target = PRIME; stableFrames = 0; lastSample = 0; recovering = true }
     }
     private val sources = ConcurrentHashMap<Long, JitterQueue>()
     private val sourceVolumes = ConcurrentHashMap<Long, Float>()
     private val sourceMuted = ConcurrentSkipListSet<Long>()
     @Volatile private var running = true
     @Volatile private var record: AudioRecord? = null
+    @Volatile private var outputDevice: AudioTrack? = null
+    @Volatile private var microphoneRequested = false
+    @Volatile private var lastFailure = 0L
+    @Synchronized private fun reportFailure() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (lastFailure == 0L || now - lastFailure >= 30_000L) { lastFailure = now; failure() }
+    }
     @Volatile var muted = false
     @Volatile var deafened = false
     private val playback = thread(name = "belka-audio-playback") { play() }
@@ -84,7 +111,7 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
         sources.computeIfAbsent(source) { JitterQueue() }.put(samples)
     }
 
-    fun remove(source: Long) { sources.remove(source) }
+    fun remove(source: Long) { sources.remove(source); sourceVolumes.remove(source); sourceMuted.remove(source) }
 
     /** Сброс после смены тикета/переподключения: старые кадры не проигрываем. */
     fun reset() { sources.values.forEach { it.reset() }; sources.clear() }
@@ -93,17 +120,19 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
 
     @SuppressLint("MissingPermission")
     @Synchronized fun microphone() {
+        microphoneRequested = true
         if (!running || record != null) return
-        val device = sequenceOf(48000, 44100).mapNotNull { rate ->
+        val device = sequenceOf(MediaRecorder.AudioSource.VOICE_COMMUNICATION, MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC)
+            .flatMap { source -> sequenceOf(48000, 44100, 24000).map { source to it } }.mapNotNull { (source, rate) ->
             val minimum = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             if (minimum <= 0) null else runCatching {
-                AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, rate, AudioFormat.CHANNEL_IN_MONO,
+                AudioRecord(source, rate, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum, rate / 50 * 2 * 4)).let {
                     if (it.state == AudioRecord.STATE_INITIALIZED) it else { it.release(); null }
                 }
             }.getOrNull()
         }.firstOrNull()
-        if (device == null) { failure(); return }
+        if (device == null) { reportFailure(); return }
         record = device
         thread(name = "belka-audio-microphone") {
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
@@ -210,7 +239,7 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
                     }
                 }
             } catch (_: RuntimeException) {
-                if (running) failure()
+                if (running) reportFailure()
             } finally {
                 echo?.release()
                 noise?.release()
@@ -220,11 +249,22 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
                     runCatching { device.stop() }
                     device.release()
                 }
+                if (running && microphoneRequested) {
+                    Thread.sleep(800)
+                    if (running) microphone()
+                }
             }
         }
     }
 
     private fun play() {
+        while (running) {
+            playOnce()
+            if (running) try { Thread.sleep(800) } catch (_: InterruptedException) { return }
+        }
+    }
+
+    private fun playOnce() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
         val mixed = IntArray(FRAME)
         // Builder.build() не бросает исключение для неподдерживаемой
@@ -233,7 +273,7 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
         // следующую частоту, иначе исходящий звук работает, а входящий
         // умирает сразу, хотя микрофон живёт своим путём.
         var device: AudioTrack? = null
-        for (rate in sequenceOf(48000, 44100)) {
+        for (rate in sequenceOf(48000, 44100, 24000)) {
             val min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
             if (min <= 0) continue
             val candidate = runCatching {
@@ -255,7 +295,8 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
                 candidate.release()
             }
         }
-        if (device == null) { failure(); return }
+        if (device == null) { reportFailure(); return }
+        outputDevice = device
         val rate = device.sampleRate
         val output = ShortArray(rate / 50)
         try {
@@ -285,8 +326,9 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
                 }
             }
         } catch (_: RuntimeException) {
-            if (running) failure()
+            if (running) reportFailure()
         } finally {
+            if (outputDevice === device) outputDevice = null
             runCatching { device.stop() }
             device.release()
         }
@@ -294,7 +336,11 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
 
     @Synchronized override fun close() {
         running = false
+        microphoneRequested = false
         runCatching { record?.stop() }
+        runCatching { outputDevice?.pause(); outputDevice?.flush(); outputDevice?.stop() }
         sources.clear()
+        sourceVolumes.clear()
+        sourceMuted.clear()
     }
 }
