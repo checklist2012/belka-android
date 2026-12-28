@@ -75,7 +75,7 @@ internal class Calls(
         private set
     var members: List<JSONObject> = emptyList()
         private set
-    var connected = false
+    @Volatile var connected = false
         private set
     var muted = false
         private set
@@ -126,8 +126,10 @@ internal class Calls(
         }
     }
 
+    private val connecting = java.util.concurrent.atomic.AtomicBoolean(false)
+
     fun connect() {
-        if (closed) return
+        if (closed || !connecting.compareAndSet(false, true)) return
         worker.execute {
             // /rtc-config требует cookie: читаем его после входа, на фоновом
             // потоке, и только потом поднимаем WebSocket — тогда ростер не
@@ -147,7 +149,9 @@ internal class Calls(
                 }.onFailure { error -> android.util.Log.w("belka-rtc", "init failed: ${error.message}") }.getOrNull()
             } else null
             main.post {
+                connecting.set(false)
                 if (closed) { receiver?.close(); return@post }
+                rtc?.close()
                 rtc = receiver
                 socket = network.socket("/ws", object : WebSocketListener() {
             override fun onOpen(ws: WebSocket, response: Response) = dispatch(ws) {
@@ -177,6 +181,7 @@ internal class Calls(
     }
 
     private fun resumeActiveCall(ws: WebSocket) {
+        if (place != null) return
         worker.execute {
             runCatching {
                 val calls = (network.get("/calls") as JSONArray).objects()
@@ -196,9 +201,11 @@ internal class Calls(
                         else if (isGroup) L10n.t(R.string.belka_str_004) else L10n.t(R.string.belka_str_003)
                     }
                 main.post {
-                    if (!closed && socket === ws && connected && place == null && pending == null) {
+                    if (!closed && socket === ws && connected && place == null && (pending == null || (outgoing && pending?.id == id && active.optBoolean("participating") && active.optBoolean("active", true)))) {
                         val destination = VoicePlace(id, title, if (isGroup) "group" else "dm")
                         if (active.optBoolean("participating") && active.optBoolean("active", true)) {
+                            pending = null
+                            outgoing = false
                             join(destination, microphoneAllowed, true)
                         } else {
                             // Ringing после переподключения: восстанавливаем
@@ -267,15 +274,12 @@ internal class Calls(
         if (network.network == Network.YGG && reconnectAttempts % 3 == 0 && now - lastYggRestartAt >= 45_000) {
             lastYggRestartAt = now
             val rotation = reconnectAttempts / 3
-            worker.execute {
-                if (place != null) {
-                    // Во время звонка не перезапускаем единственную ноду —
-                    // пробуем другой адрес инстанса в фоне и возвращаем звонок.
-                    onYggStall()
-                } else network.restartYgg(rotation)
+            val current = network
+            kotlin.concurrent.thread(name = "belka-call-route") {
+                if (current === network && !connected) current.restartYgg(rotation)
             }
         }
-        val delay = minOf(300L * reconnectAttempts, 4000L)
+        val delay = minOf(30_000L, 1000L shl minOf(reconnectAttempts - 1, 5)) + kotlin.random.Random.nextLong(500L)
         main.postDelayed({ if (!closed && socket === ws) connect() }, delay)
     }
 
@@ -752,14 +756,13 @@ internal class Calls(
         val room = place?.id ?: return
         if (!mediaReady || channel.queueSize() > 12_000) return
         val compressed = VoiceCodec.encode(frame, 0, true)
-        val narrow = VoiceCodec.encode(frame, 0, false)
         sendQueue.execute {
             if (channel !== media || !mediaReady || channel.queueSize() > 12_000) return@execute
             // Only send to peers who actually have a voice seat.
             val peers = mediaParticipants ?: activeParticipants.associateWith { false }
-            for ((id, hq) in peers) {
+            for (id in peers.keys) {
                 val key = keys[id] ?: continue
-                val encrypted = runCatching { identity.encodeMedia(key, room, id, 0, if (hq) compressed else narrow).toByteString() }.getOrNull() ?: continue
+                val encrypted = runCatching { identity.encodeMedia(key, room, id, 0, compressed).toByteString() }.getOrNull() ?: continue
                 runCatching { channel.send(encrypted) }
             }
         }
