@@ -1627,7 +1627,7 @@ class NativeActivity : Activity() {
             else if (client.place != null) toast(L10n.t(R.string.belka_str_206))
             else request({ (it.get("/calls") as JSONArray).objects().any { row -> row.getLong("id") == active.place.id } }) { running ->
                 if (running) { client.join(active.place, hasMic(), true); show(Page.Call, true) }
-                else client.ring(active.place)
+                else { client.prepareMicrophone(hasMic()); client.ring(active.place) }
                 if (!hasMic()) askMic()
             }
         })
