@@ -81,6 +81,10 @@ javac --release 17 -classpath "$platform" -d "$work/classes" @"$work/sources"
 stdlib="$k/kotlin-stdlib-2.1.21.jar"
 okhttp="$k/okhttp-4.12.0.jar"
 okio="$k/okio-jvm-3.6.0.jar"
+# Verify the Android codec against the same fixed vector as web and desktop.
+java -cp "$k/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 17 \
+    -classpath "$stdlib" -d "$work/codec-test" "$src/native/VoiceCodec.kt" "$src/tests/VoiceCodecVector.kt"
+java -cp "$work/codec-test:$stdlib" space.djparkour.belka.VoiceCodecVectorKt
 java -cp "$k/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 17 \
     -classpath "$platform:$work/classes:$work/ygg.jar:$work/webrtc.jar:$stdlib:$okhttp:$okio" \
     -d "$work/classes" "$src"/native/*.kt

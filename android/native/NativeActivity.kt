@@ -122,6 +122,8 @@ class NativeActivity : Activity() {
     // Точный текст своих сообщений: используется, если расшифровка own-конверта
     // не удалась (эмодзи в таком сообщении иначе пропадали из своего пузыря).
     internal val ownDraftCache = HashMap<Long, String>()
+    private val chatDrafts = HashMap<Long, String>()
+    private var currentComposer: android.widget.EditText? = null
 
     private data class Retained(
         val connection: Connection?, val identity: Identity?, val calls: Calls?,
@@ -355,6 +357,8 @@ class NativeActivity : Activity() {
         afterConnect: ((Network, String, String) -> Unit)? = null,
     ) {
         val previous = connection
+        chatDrafts.clear()
+        currentComposer = null
         calls?.close()
         calls = null
         if (callForeground) {
@@ -371,7 +375,7 @@ class NativeActivity : Activity() {
             // Тот же транспорт (та же сеть, нода уже сошлась): не гасим
             // предыдущее соединение, а переиспользуем транспорт под новый адрес.
             val reusable = previous?.takeIf {
-                it.network == next && (next == Network.CLEAR || it.yggConverged)
+                it.network == next && (next == Network.CLEAR || (it.yggConverged && it.baseUrl == (instanceUrl ?: instanceFor(next).first)))
             }
             if (reusable == null) previous?.close()
             var live: Connection? = null
@@ -403,18 +407,8 @@ class NativeActivity : Activity() {
                         awaitYgg(live)
                         live.yggConverged = true
                     } else {
-                        // Выбранный Ygg-инстанс недоступен: один автоматический
-                        // переход на запасной из кэша списка, дальше — экран выбора.
-                        val alt = instanceCache[Network.YGG]?.firstOrNull { it.second != urlForNext }
-                            ?: throw error
-                        live.close()
-                        usedUrl = alt.second
-                        usedInstanceName = alt.first
-                        runOnUiThread { if (serial == attempt) center(L10n.t(R.string.belka_str_029), L10n.t(R.string.belka_str_030)) }
-                        if (previous !== null && previous !== live) previous.close()
-                        live = Connection.start(this, target, usedUrl)
-                        awaitYgg(live)
-                        live.yggConverged = true
+                        // A different instance has a different account database; require explicit selection.
+                        throw error
                     }
                 }
                 val ready = live
@@ -467,7 +461,8 @@ class NativeActivity : Activity() {
         kotlin.concurrent.thread(name = "belka-ygg-watchdog") {
             var failures = 0
             while (!isDestroyed) {
-                Thread.sleep(30_000)
+                Thread.sleep(60_000)
+                if (calls?.connected == true) { failures = 0; continue }
                 val api = connection ?: continue
                 if (api.network != Network.YGG) { failures = 0; continue }
                 if (api.probe()) {
@@ -559,13 +554,6 @@ class NativeActivity : Activity() {
         var attempt = 0
         while (true) {
             val probeOk = candidate.probe()
-            if (candidate.yggLogPath.isNotEmpty()) {
-                runCatching {
-                    File(candidate.yggLogPath).appendText(
-                        "${System.currentTimeMillis()} probe ok=$probeOk err=${candidate.lastProbeError ?: "-"} attempt=$attempt\n",
-                    )
-                }
-            }
             if (probeOk) return
             last = IllegalStateException(
                 candidate.lastProbeError?.let { L10n.t(R.string.belka_fmt_040, it) } ?: L10n.t(R.string.belka_str_041),
@@ -1674,6 +1662,16 @@ class NativeActivity : Activity() {
         val draft = input(L10n.t(R.string.belka_str_208), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply {
             maxLines = 4
         }
+        val composerRoom = active.place.id
+        currentComposer = draft
+        draft.setText(chatDrafts[composerRoom].orEmpty())
+        draft.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (currentComposer === draft) chatDrafts[composerRoom] = s?.toString().orEmpty()
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
         compose.addView(draft, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
         val attach = iconButton(BelkaIcon.PAPERCLIP, L10n.t(R.string.belka_str_209)) {
             val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
@@ -1718,12 +1716,17 @@ class NativeActivity : Activity() {
                 val sent = api.post("/conversations/$room/messages", obj("payload" to person.encrypt(room, encryptedText, keys))) as? JSONObject
                 sentId = sent?.optLong("id") ?: -1L
                 sent
-            }, onError = {
+            }, onError = sendError@{
                 send.isEnabled = true
-                val next = draft.text.toString()
-                draft.setText(raw + if (next.isEmpty()) "" else " " + next)
-                draft.setSelection(draft.text.length)
-                if (replyTarget == null && reply != null) {
+                if (identity !== person) return@sendError
+                val next = chatDrafts[room].orEmpty()
+                val restored = raw + if (next.isEmpty()) "" else " " + next
+                chatDrafts[room] = restored
+                if ((page as? Page.Chat)?.place?.id == room) currentComposer?.let {
+                    it.setText(restored)
+                    it.setSelection(it.text.length)
+                }
+                if (currentComposer === draft && replyTarget == null && reply != null) {
                     replyTarget = reply
                     replyBanner.visibility = View.VISIBLE
                 }
@@ -3423,21 +3426,9 @@ class NativeActivity : Activity() {
     internal fun handleYggStall() {
         val current = connection ?: return
         if (current.network != Network.YGG) return
-        val alternatives = instanceCache[Network.YGG].orEmpty().map { it.second }
-            .filter { it.isNotBlank() && it != transportUrl }.distinct()
-        if (alternatives.isEmpty()) return
-        worker.execute {
-            for (url in alternatives) {
-                val trial = current.retarget(url)
-                if (trial.probe()) {
-                    mainHandler.post {
-                        transportUrl = url
-                        calls?.failoverTo(trial)
-                        toast(L10n.t(R.string.belka_str_ygg_failover))
-                    }
-                    return@execute
-                }
-                current.retarget(transportUrl)
+        kotlin.concurrent.thread(name = "belka-ygg-recovery") {
+            if (connection === current && calls?.connected != true) {
+                current.restartYgg(yggWatchdogAttempt + 1)
             }
         }
     }
