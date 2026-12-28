@@ -723,7 +723,7 @@ internal class Calls(
                         val id = parts.firstOrNull()?.toLongOrNull() ?: return@mapNotNull null
                         id to (parts.getOrNull(1) == "1")
                     }.toMap()
-                    val missing = peers.keys.any { it !in keys }
+                    val missing = peers.keys.any { !keys.containsKey(it) }
                     mediaParticipants = peers
                     if (missing) main.post { if (media === ws) refreshKeys(room) }
                 }
