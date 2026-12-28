@@ -2714,18 +2714,30 @@ class NativeActivity : Activity() {
     /** Наша мелодия звонка, а не системный рингтон телефона. */
     internal fun startRing() {
         if (!prefs.getBoolean("ringSound", true)) return
+        if (runCatching { ringtone?.isPlaying == true }.getOrDefault(false)) return
         stopRing()
         ringtone = runCatching {
-            android.media.MediaPlayer.create(this, R.raw.ring)?.apply {
-                isLooping = true
+            android.media.MediaPlayer().apply {
                 setAudioAttributes(
                     android.media.AudioAttributes.Builder()
                         .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
                         .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build(),
                 )
-                setOnCompletionListener { stopRing() }
-                start()
+                try {
+                    val descriptor = resources.openRawResourceFd(R.raw.ring) ?: error("Ringtone resource unavailable")
+                    descriptor.use { fd ->
+                        setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
+                    }
+                    isLooping = true
+                    setVolume(1f, 1f)
+                    prepare()
+                    setOnCompletionListener { stopRing() }
+                    start()
+                } catch (error: Exception) {
+                    release()
+                    throw error
+                }
             }
         }.onFailure { android.util.Log.w("belka-sound", "ring failed", it) }.getOrNull()
     }

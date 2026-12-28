@@ -111,6 +111,11 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
             val noise = runCatching { NoiseSuppressor.create(device.audioSessionId)?.apply { enabled = false } }.getOrNull()
             val gain = runCatching { AutomaticGainControl.create(device.audioSessionId)?.apply { enabled = false } }.getOrNull()
             var noiseGain = 1f
+            var voiceGain = 1f
+            var appliedGain = 1f
+            var noiseFloor = 30f
+            var lastRms = 0f
+            var stationaryFrames = 0
             var lastVoiceMs = 0L
             var speakingState = false
             try {
@@ -131,26 +136,16 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
                         if (read <= 0) throw IllegalStateException("AudioRecord $read")
                         filled += read
                     }
-                    // Индикатор говорящего — как в веб-мониторе: уровень свежего
-                    // куска, удержание 350 мс, событие только по фронту.
+                    // Update the speaking indicator from the normalized PCM below.
                     val nowMs = android.os.SystemClock.elapsedRealtime()
-                    var peak = 0
-                    for (i in 0 until filled) {
-                        val v = input[i].toInt()
-                        val a = if (v < 0) -v else v
-                        if (a > peak) peak = a
-                    }
-                    val voiceEnabled = !muted && !deafened
-                    if (voiceEnabled && peak > 1800) lastVoiceMs = nowMs
-                    val speakingNow = voiceEnabled && nowMs - lastVoiceMs < 350
-                    if (speakingNow != speakingState) {
-                        speakingState = speakingNow
-                        onSpeaking(speakingNow)
-                    }
                     if (!running || muted || deafened) {
                         remaining = rate.toLong()
                         integral = 0L
                         pending.clear()
+                        voiceGain = 1f
+                        appliedGain = 1f
+                        lastVoiceMs = 0L
+                        if (speakingState) { speakingState = false; onSpeaking(false) }
                         continue
                     }
                     for (sample in input) {
@@ -171,15 +166,47 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
                         val packet = ByteBuffer.allocate(FRAME * 2).order(ByteOrder.LITTLE_ENDIAN)
                         val samples = ShortArray(FRAME) { pending.removeFirst() }
                         val rms = kotlin.math.sqrt(samples.sumOf { it.toDouble() * it } / FRAME).toFloat()
-                        val target = (rms / 220f).coerceIn(0.18f, 1f)
-                        val nextGain = noiseGain + (target - noiseGain) * if (target > noiseGain) 0.4f else 0.04f
-                        for (i in samples.indices) {
-                            val g = noiseGain + (nextGain - noiseGain) * (i + 1) / FRAME
-                            packet.putShort((samples[i] * g).toInt().toShort())
+                        stationaryFrames = if (rms < 200f && kotlin.math.abs(rms - lastRms) < maxOf(12f, rms * 0.1f)) {
+                            minOf(50, stationaryFrames + 1)
+                        } else 0
+                        lastRms = rms
+                        if (rms < noiseFloor * 1.8f || rms < 65f || stationaryFrames >= 15) {
+                            noiseFloor += (rms.coerceIn(15f, 140f) - noiseFloor) * 0.04f
                         }
-                        noiseGain = nextGain
+                        val onset = maxOf(75f, noiseFloor * 2.5f)
+                        val t = ((rms - onset) / 140f).coerceIn(0f, 1f)
+                        val speech = t * t * (3f - 2f * t)
+                        val target = (rms / 220f).coerceIn(0.18f, 1f)
+                        val nextNoise = noiseGain + (target - noiseGain) * if (target > noiseGain) 0.4f else 0.04f
+                        val wanted = if (speech > 0f) (2600f / maxOf(1f, rms)).coerceIn(0.35f, 10f) else 1f
+                        voiceGain += (wanted - voiceGain) * if (wanted > voiceGain) 0.2f else 0.35f
+                        val nextGain = 1f + (voiceGain - 1f) * speech
+                        var normalizedPeak = 0
+                        for (i in samples.indices) {
+                            val alpha = (i + 1).toFloat() / FRAME
+                            val noiseScale = noiseGain + (nextNoise - noiseGain) * alpha
+                            val boost = appliedGain + (nextGain - appliedGain) * alpha
+                            var value = samples[i] * noiseScale * boost
+                            val magnitude = kotlin.math.abs(value)
+                            if (magnitude > 24000f) {
+                                val excess = magnitude - 24000f
+                                value = kotlin.math.sign(value) * (24000f + 6000f * excess / (6000f + excess))
+                            }
+                            val normalized = kotlin.math.round(value).toInt()
+                            normalizedPeak = maxOf(normalizedPeak, kotlin.math.abs(normalized))
+                            packet.putShort(normalized.toShort())
+                        }
+                        noiseGain = nextNoise
+                        appliedGain = nextGain
                         // VAD only updates the speaking indicator; preserve the audio clock.
-                        if (running && !muted && !deafened) send(packet.array())
+                        val active = running && !muted && !deafened
+                        if (active && normalizedPeak > 1000) lastVoiceMs = nowMs
+                        val speakingNow = active && nowMs - lastVoiceMs < 350
+                        if (speakingNow != speakingState) {
+                            speakingState = speakingNow
+                            onSpeaking(speakingNow)
+                        }
+                        if (active) send(packet.array())
                     }
                 }
             } catch (_: RuntimeException) {
