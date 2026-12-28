@@ -282,7 +282,7 @@ internal class Calls(
     private fun command(type: String, id: Long, extra: JSONObject = obj()): Boolean =
         socket?.send(extra.put("type", type).put("conversation_id", id).toString()) == true
 
-    private fun controls() = obj("muted" to muted, "deafened" to deafened)
+    private fun controls() = obj("muted" to muted, "deafened" to deafened, "audio_hq" to true)
 
     fun ring(destination: VoicePlace) {
         if (place != null || pending != null || !connected) return
@@ -694,6 +694,7 @@ internal class Calls(
 
     private fun connectMedia(room: Long, ticket: String) {
         mediaReady = false
+        mediaParticipants = null
         audio?.reset()
         media?.cancel()
         media = network.socket("/voice-media/$room", object : WebSocketListener() {
@@ -702,6 +703,15 @@ internal class Calls(
                 if (media === ws && text == "ready") {
                     mediaReady = true
                     main.post { if (media === ws) update("media_ready", obj()) }
+                } else if (media === ws && text.startsWith("peers:")) {
+                    val peers = text.removePrefix("peers:").split(",").mapNotNull { entry ->
+                        val parts = entry.split(":")
+                        val id = parts.firstOrNull()?.toLongOrNull() ?: return@mapNotNull null
+                        id to (parts.getOrNull(1) == "1")
+                    }.toMap()
+                    val missing = peers.keys.any { it !in keys }
+                    mediaParticipants = peers
+                    if (missing) main.post { if (media === ws) refreshKeys(room) }
                 }
             }
             override fun onMessage(ws: WebSocket, bytes: ByteString) {
@@ -740,20 +750,23 @@ internal class Calls(
     private fun sendAudio(frame: ByteArray) {
         val channel = media ?: return
         val room = place?.id ?: return
-        if (!mediaReady || channel.queueSize() > 4_000) return
-        val compressed = VoiceCodec.encode(frame, 0)
+        if (!mediaReady || channel.queueSize() > 12_000) return
+        val compressed = VoiceCodec.encode(frame, 0, true)
+        val narrow = VoiceCodec.encode(frame, 0, false)
         sendQueue.execute {
-            if (channel !== media || !mediaReady || channel.queueSize() > 4_000) return@execute
+            if (channel !== media || !mediaReady || channel.queueSize() > 12_000) return@execute
             // Only send to peers who actually have a voice seat.
-            for (id in activeParticipants) {
+            val peers = mediaParticipants ?: activeParticipants.associateWith { false }
+            for ((id, hq) in peers) {
                 val key = keys[id] ?: continue
-                val encrypted = runCatching { identity.encodeMedia(key, room, id, 0, compressed).toByteString() }.getOrNull() ?: continue
+                val encrypted = runCatching { identity.encodeMedia(key, room, id, 0, if (hq) compressed else narrow).toByteString() }.getOrNull() ?: continue
                 runCatching { channel.send(encrypted) }
             }
         }
     }
 
     @Volatile private var activeParticipants: List<Long> = emptyList()
+    @Volatile private var mediaParticipants: Map<Long, Boolean>? = null
 
     override fun close() {
         closed = true

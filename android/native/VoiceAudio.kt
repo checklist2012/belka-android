@@ -62,7 +62,7 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
                 primed = false
             }
             if (frames.isEmpty()) primed = false
-            if (!primed && frames.size < target) return null
+            if (!primed && frames.size < target && (frames.isEmpty() || now - frames.first().at < 60L)) return null
             primed = true
             return frames.pollFirst()?.samples
         }
