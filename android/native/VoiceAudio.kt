@@ -8,6 +8,7 @@ import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
+import android.media.audiofx.AutomaticGainControl
 import android.os.Process
 import java.io.Closeable
 import java.nio.ByteBuffer
@@ -107,10 +108,10 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
         thread(name = "belka-audio-microphone") {
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
             val echo = runCatching { AcousticEchoCanceler.create(device.audioSessionId)?.apply { enabled = true } }.getOrNull()
-            val noise = runCatching { NoiseSuppressor.create(device.audioSessionId)?.apply { enabled = true } }.getOrNull()
+            val noise = runCatching { NoiseSuppressor.create(device.audioSessionId)?.apply { enabled = false } }.getOrNull()
+            val gain = runCatching { AutomaticGainControl.create(device.audioSessionId)?.apply { enabled = false } }.getOrNull()
+            var noiseGain = 1f
             var lastVoiceMs = 0L
-            var lastLoudMs = 0L
-            var lastSentMs = 0L
             var speakingState = false
             try {
                 device.startRecording()
@@ -168,28 +169,17 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
                     }
                     while (pending.size >= FRAME) {
                         val packet = ByteBuffer.allocate(FRAME * 2).order(ByteOrder.LITTLE_ENDIAN)
-                        var peak = 0
-                        repeat(FRAME) {
-                            val v = pending.removeFirst()
-                            val a = if (v < 0) -v.toInt() else v.toInt()
-                            if (a > peak) peak = a
-                            packet.putShort(v)
+                        val samples = ShortArray(FRAME) { pending.removeFirst() }
+                        val rms = kotlin.math.sqrt(samples.sumOf { it.toDouble() * it } / FRAME).toFloat()
+                        val target = (rms / 220f).coerceIn(0.18f, 1f)
+                        val nextGain = noiseGain + (target - noiseGain) * if (target > noiseGain) 0.4f else 0.04f
+                        for (i in samples.indices) {
+                            val g = noiseGain + (nextGain - noiseGain) * (i + 1) / FRAME
+                            packet.putShort((samples[i] * g).toInt().toShort())
                         }
-                        // VAD-гейт трафика: тишину не шлём пачками по 50/с на пира,
-                        // только keepalive-раз в 240 мс (держит jitter-очередь живой
-                        // и не добавляет задержку на первом звуке после паузы).
-                        val gateNow = android.os.SystemClock.elapsedRealtime()
-                        if (peak >= 300) {
-                            lastLoudMs = gateNow
-                            lastSentMs = gateNow
-                            send(packet.array())
-                        } else if (gateNow - lastLoudMs > 250 && gateNow - lastSentMs >= 240) {
-                            lastSentMs = gateNow
-                            // Keepalive должен быть цифровой тишиной: слабый
-                            // шум микрофона давал у получателей ритмичное
-                            // «ц-ц-ц-ц» раз в 240 мс на границе пакетов.
-                            send(ByteArray(packet.array().size))
-                        }
+                        noiseGain = nextGain
+                        // VAD only updates the speaking indicator; preserve the audio clock.
+                        if (running && !muted && !deafened) send(packet.array())
                     }
                 }
             } catch (_: RuntimeException) {
@@ -197,6 +187,7 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
             } finally {
                 echo?.release()
                 noise?.release()
+                gain?.release()
                 synchronized(this) {
                     if (record === device) record = null
                     runCatching { device.stop() }
