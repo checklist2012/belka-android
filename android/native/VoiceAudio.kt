@@ -113,7 +113,7 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
             var noiseGain = 1f
             var voiceGain = 1f
             var appliedGain = 1f
-            var noiseFloor = 30f
+            var noiseFloor = 16f
             var lastRms = 0f
             var stationaryFrames = 0
             var lastVoiceMs = 0L
@@ -170,15 +170,15 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
                             minOf(50, stationaryFrames + 1)
                         } else 0
                         lastRms = rms
-                        if (rms < noiseFloor * 1.8f || rms < 65f || stationaryFrames >= 15) {
-                            noiseFloor += (rms.coerceIn(15f, 140f) - noiseFloor) * 0.04f
+                        if (rms < noiseFloor * 1.8f || rms < 8f || stationaryFrames >= 15) {
+                            noiseFloor += (rms.coerceIn(4f, 140f) - noiseFloor) * 0.04f
                         }
-                        val onset = maxOf(75f, noiseFloor * 2.5f)
-                        val t = ((rms - onset) / 140f).coerceIn(0f, 1f)
+                        val onset = maxOf(12f, noiseFloor * 1.6f)
+                        val t = ((rms - onset) / maxOf(15f, noiseFloor * 2f)).coerceIn(0f, 1f)
                         val speech = t * t * (3f - 2f * t)
-                        val target = (rms / 220f).coerceIn(0.18f, 1f)
+                        val target = (0.18f + 0.82f * speech)
                         val nextNoise = noiseGain + (target - noiseGain) * if (target > noiseGain) 0.4f else 0.04f
-                        val wanted = if (speech > 0f) (2600f / maxOf(1f, rms)).coerceIn(0.35f, 10f) else 1f
+                        val wanted = if (speech > 0f) (2600f / maxOf(1f, rms)).coerceIn(0.35f, 16f) else 1f
                         voiceGain += (wanted - voiceGain) * if (wanted > voiceGain) 0.2f else 0.35f
                         val nextGain = 1f + (voiceGain - 1f) * speech
                         var normalizedPeak = 0
@@ -200,7 +200,7 @@ internal class VoiceAudio(private val send: (ByteArray) -> Unit, private val fai
                         appliedGain = nextGain
                         // VAD only updates the speaking indicator; preserve the audio clock.
                         val active = running && !muted && !deafened
-                        if (active && normalizedPeak > 1000) lastVoiceMs = nowMs
+                        if (active && normalizedPeak > 220) lastVoiceMs = nowMs
                         val speakingNow = active && nowMs - lastVoiceMs < 350
                         if (speakingNow != speakingState) {
                             speakingState = speakingNow

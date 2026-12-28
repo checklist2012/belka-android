@@ -60,7 +60,7 @@ internal class Calls(
         }
     }
     private var watchingRoutes = false
-    private val sendQueue = ThreadPoolExecutor(1, 1, 1, TimeUnit.SECONDS, ArrayBlockingQueue(5),
+    private val sendQueue = ThreadPoolExecutor(1, 1, 1, TimeUnit.SECONDS, ArrayBlockingQueue(2),
         ThreadPoolExecutor.DiscardOldestPolicy())
     private val keys = ConcurrentHashMap<Long, ByteArray>()
     private var socket: WebSocket? = null
@@ -436,17 +436,21 @@ internal class Calls(
         val channel = media ?: return
         val room = place?.id ?: return
         if (!mediaReady || jpeg.isEmpty() || jpeg.size > 55 * 1024) return
-        if (!allowVideoBudget(kind, jpeg.size)) return
+        val payload = if (kind == 3) {
+            if (jpeg.size != 960) return
+            VoiceCodec.encode(jpeg, 3)
+        } else jpeg
+        if (!allowVideoBudget(kind, payload.size)) return
         for (id in activeParticipants) {
             val key = keys[id] ?: continue
             // Один битый ключ/пир не должен ронять сендер-поток камеры/экрана
             // и душить отправку остальным участникам.
-            val encrypted = runCatching { identity.encodeMedia(key, room, id, kind, jpeg).toByteString() }.getOrNull() ?: continue
+            val encrypted = runCatching { identity.encodeMedia(key, room, id, kind, payload).toByteString() }.getOrNull() ?: continue
             // Видео при отставании теряем сразу, чтобы очередь сокета
             // не задерживала голосовые пакеты позади кадров. Звук экрана (kind 3) —
             // это аудио: у него порог микрофона (256 КБ), иначе кадры демки в очереди
             // полностью душат звук и он слышен только короткими всплесками.
-            val limit = if (kind == 3) 256_000 else 96_000
+            val limit = if (kind == 3) 4_000 else 2_000
             runCatching { if (channel.queueSize() < limit) channel.send(encrypted) }
         }
     }
@@ -563,7 +567,7 @@ internal class Calls(
                     outgoing = false
                 }
             }
-            "call_accepted" -> if (outgoing) pending?.takeIf { it.id == id }?.let { enter(it, microphoneAllowed) }
+            "call_accepted", "call_available" -> if (outgoing) pending?.takeIf { it.id == id }?.let { enter(it, microphoneAllowed) }
             "call_moved" -> if (place?.id == data.optLong("previous_id")) {
                 media?.cancel()
                 media = null
@@ -601,14 +605,16 @@ internal class Calls(
                 val ticket = data.optString("media_ticket").takeIf { it.isNotBlank() }
                 if (ticket != null && ticket != resumedTicket) audio?.reset()
                 if (ticket != null) {
+                    val alreadyConnected = resumedTicket == ticket && mediaReady
                     resumedTicket = ticket
-                    connectMedia(id, ticket)
+                    if (!alreadyConnected) connectMedia(id, ticket)
                 }
                 refreshKeys(id)
                 broadcastVideoState()
                 data.optJSONArray("users")?.let { users ->
                     android.util.Log.d("belka-rtc", "roster received, rtc=${rtc != null}")
                     val ids = (0 until users.length()).map { users.optLong(it) }.filter { it != 0L }
+                    activeParticipants = ids.filter { it != identity.id }
                     for (id in ids) sendScreenWatchTo(id)
                     rtc?.onRoster(ids, identity.id)
                 }
@@ -630,12 +636,15 @@ internal class Calls(
                 for (other in activeParticipants) sendScreenWatchTo(other)
             }
             "voice_user_joined" -> if (place?.id == id) {
+                val joined = data.optLong("user_id")
+                if (joined != 0L && joined != identity.id) activeParticipants = (activeParticipants + joined).distinct()
                 refreshKeys(id)
                 broadcastVideoState()
                 sendScreenWatchTo(data.optLong("user_id"))
             }
             "voice_user_left" -> if (place?.id == id) {
                 val user = data.optLong("user_id")
+                activeParticipants = activeParticipants.filter { it != user }
                 keys.remove(user)
                 sentMediaState.remove(user)
                 screenWatchSent.remove(user)
@@ -659,7 +668,7 @@ internal class Calls(
 
     fun prepareMicrophone(allowed: Boolean) { microphoneAllowed = allowed }
 
-    private fun refreshKeys(room: Long) {
+    private fun refreshKeys(room: Long, attempt: Int = 0) {
         val revision = roomVersion
         worker.execute {
             runCatching {
@@ -674,7 +683,10 @@ internal class Calls(
                 main.post { if (!closed && revision == roomVersion && place?.id == room) keys.putAll(next) }
             }.onFailure { error -> main.post {
                 if (!closed && revision == roomVersion && place?.id == room) {
-                    update("voice_key_error", obj("message" to error.message))
+                    if (attempt < 4) main.postDelayed({
+                        if (!closed && revision == roomVersion && place?.id == room) refreshKeys(room, attempt + 1)
+                    }, 800L * (attempt + 1))
+                    else update("voice_key_error", obj("message" to error.message))
                 }
             } }
         }
@@ -703,10 +715,10 @@ internal class Calls(
                     .onSuccess { frame ->
                         if (media !== ws) return@onSuccess
                         when (kind) {
-                            0 -> audio?.receive(source, frame)
+                            0 -> VoiceCodec.decode(frame, 0)?.let { audio?.receive(source, it) }
                             // Звук экрана идёт отдельным потоком 24 кГц, чтобы
                             // не перемешиваться с микрофоном того же человека.
-                            3 -> audio?.receive(source * 10 + 3, frame)
+                            3 -> VoiceCodec.decode(frame, 3)?.let { audio?.receive(source * 10 + 3, it) }
                             else -> videoFrame(source, kind, frame)
                         }
                     }
@@ -728,13 +740,14 @@ internal class Calls(
     private fun sendAudio(frame: ByteArray) {
         val channel = media ?: return
         val room = place?.id ?: return
-        if (!mediaReady || channel.queueSize() > 48_000) return
+        if (!mediaReady || channel.queueSize() > 4_000) return
+        val compressed = VoiceCodec.encode(frame, 0)
         sendQueue.execute {
-            if (channel !== media || !mediaReady || channel.queueSize() > 48_000) return@execute
+            if (channel !== media || !mediaReady || channel.queueSize() > 4_000) return@execute
             // Only send to peers who actually have a voice seat.
             for (id in activeParticipants) {
                 val key = keys[id] ?: continue
-                val encrypted = runCatching { identity.encodeMedia(key, room, id, 0, frame).toByteString() }.getOrNull() ?: continue
+                val encrypted = runCatching { identity.encodeMedia(key, room, id, 0, compressed).toByteString() }.getOrNull() ?: continue
                 runCatching { channel.send(encrypted) }
             }
         }
