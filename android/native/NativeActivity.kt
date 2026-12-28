@@ -1709,17 +1709,27 @@ class NativeActivity : Activity() {
                     .put("author", reply.author)
                     .put("text", reply.body.take(240)))
                 .put("text", value).toString()
+            draft.text.clear()
+            replyTarget = null
+            replyBanner.visibility = View.GONE
             var sentId = -1L
             request({ api ->
                 val keys = api.get("/conversations/$room/keys") as JSONArray
                 val sent = api.post("/conversations/$room/messages", obj("payload" to person.encrypt(room, encryptedText, keys))) as? JSONObject
                 sentId = sent?.optLong("id") ?: -1L
                 sent
-            }, onError = { send.isEnabled = true; toast(it.message) }) {
+            }, onError = {
+                send.isEnabled = true
+                val next = draft.text.toString()
+                draft.setText(raw + if (next.isEmpty()) "" else " " + next)
+                draft.setSelection(draft.text.length)
+                if (replyTarget == null && reply != null) {
+                    replyTarget = reply
+                    replyBanner.visibility = View.VISIBLE
+                }
+                toast(it.message)
+            }) {
                 if (sentId > 0) ownDraftCache[sentId] = value
-                replyTarget = null
-                replyBanner.visibility = View.GONE
-                if (draft.text.toString() == raw) draft.text.clear()
                 send.isEnabled = true
                 reloadChat()
             }
