@@ -58,7 +58,6 @@ class NativeActivity : Activity() {
     private val connectWorker = Executors.newSingleThreadExecutor()
     private var connectFuture: java.util.concurrent.Future<*>? = null
     @Volatile private var connectingCandidate: Connection? = null
-    private var yggWatchdogThread: Thread? = null
     private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
 
     private fun watchNetworkChanges() {
@@ -131,8 +130,6 @@ class NativeActivity : Activity() {
     internal var notifPlayer: android.media.MediaPlayer? = null
     internal var rtcConfig: JSONObject = JSONObject()
     internal var rtcStateOk: Boolean? = null
-    internal var yggWatchdogStarted = false
-    internal var yggWatchdogAttempt = 0
     internal var voiceRecorder: MediaRecorder? = null
     internal var voiceFile: java.io.File? = null
     internal var voiceStartedAt = 0L
@@ -302,7 +299,6 @@ class NativeActivity : Activity() {
             chatDrafts.putAll(state.drafts)
             messageRetries.putAll(state.retries)
             calls?.rebind(this, ::event, ::handleVideoFrame)
-            startYggWatchdog()
             // Смена языка пересоздаёт активити: onDestroy остановил рингтон,
             // а входящий звонок жил в сохранённом Calls. Показываем его заново.
             calls?.let { client ->
@@ -510,39 +506,6 @@ class NativeActivity : Activity() {
         }
     }
 
-    /**
-     * Если Ygg-нода умерла в фоне тихо (сокеты лежат, HTTP висит),
-     * перезапускаем её с ротацией пиров: раз в 30 секунд лёгкая проба
-     * /stats, два провала подряд — рестарт ноды.
-     */
-    internal fun startYggWatchdog() {
-        if (yggWatchdogStarted) return
-        yggWatchdogStarted = true
-        yggWatchdogThread = kotlin.concurrent.thread(name = "belka-ygg-watchdog", isDaemon = true) {
-            var failures = 0
-            while (!isDestroyed) {
-                try { Thread.sleep(60_000) } catch (_: InterruptedException) { break }
-                if (calls?.connected == true) { failures = 0; continue }
-                val api = connection ?: continue
-                if (api.network != Network.YGG) { failures = 0; continue }
-                if (api.probe()) {
-                    failures = 0
-                    yggWatchdogAttempt = 0
-                    continue
-                }
-                failures += 1
-                // Во время активного звонка ноду не трогаем: переподключением
-                // там заведует Calls со своим графиком рестартов.
-                if (calls?.place != null) { failures = 0; continue }
-                if (failures >= 3) {
-                    failures = 0
-                    yggWatchdogAttempt += 1
-                    api.restartYgg(yggWatchdogAttempt)
-                }
-            }
-        }
-    }
-
     internal fun pins(network: Network, baseUrl: String = network.url): android.content.SharedPreferences {
         val suffix = if (baseUrl.trimEnd('/') == network.url.trimEnd('/')) "" else "-${instanceKey(baseUrl)}"
         return getSharedPreferences("pins-${network.name}$suffix", MODE_PRIVATE)
@@ -588,7 +551,6 @@ class NativeActivity : Activity() {
             != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 11)
         }
-        startYggWatchdog()
         // Тихая проверка обновления при входе: диалог — только если есть новая
         // версия и пользователь не откладывал именно её.
         checkForUpdate(false)
@@ -601,17 +563,8 @@ class NativeActivity : Activity() {
     }
 
     internal fun awaitYgg(candidate: Connection, attemptId: Long) {
-        // Ноде нужно время на схождение маршрутов до сервера. Раньше рестарт
-        // каждые ~9 секунд вечно обнулял конвергенцию: в логе ноды шли циклы
-        // «несколько пиров подключились -> Stopping...» без единого доходимого
-        // маршрута до сервера. Теперь первый рестарт — только после 45 секунд
-        // непрерывных провалов, интервал рестартов растёт в полтора раза,
-        // общий бюджет — три минуты.
         val until = android.os.SystemClock.elapsedRealtime() + 180_000
         var last: Exception = IllegalStateException(L10n.t(R.string.belka_str_041))
-        var cycleStart = android.os.SystemClock.elapsedRealtime()
-        var restartInterval = 45_000L
-        var attempt = 0
         while (true) {
             checkConnect(attemptId)
             val probeOk = candidate.probe()
@@ -622,16 +575,6 @@ class NativeActivity : Activity() {
             )
             val now = android.os.SystemClock.elapsedRealtime()
             if (now >= until) throw last
-            if (now - cycleStart >= restartInterval) {
-                cycleStart = now
-                restartInterval = (restartInterval * 3 / 2).coerceAtMost(120_000)
-                attempt += 1
-                candidate.restartYgg(attempt)
-                val number = attempt
-                runOnUiThread {
-                    if (!isDestroyed && serial == attemptId) center(L10n.t(R.string.belka_str_029), L10n.t(R.string.belka_fmt_041, number))
-                }
-            }
             Thread.sleep(400)
         }
     }
@@ -3490,17 +3433,6 @@ class NativeActivity : Activity() {
         }
     }
 
-    /** Фоновая смена адреса Ygg-инстанса без разрыва интерфейса звонка. */
-    internal fun handleYggStall() {
-        val current = connection ?: return
-        if (current.network != Network.YGG) return
-        kotlin.concurrent.thread(name = "belka-ygg-recovery") {
-            if (connection === current && calls?.connected != true) {
-                current.restartYgg(yggWatchdogAttempt + 1)
-            }
-        }
-    }
-
     internal fun otherNetwork() = if (network == Network.CLEAR) Network.YGG else Network.CLEAR
 
     internal fun switchNetworkTo(target: Network) {
@@ -4666,7 +4598,6 @@ class NativeActivity : Activity() {
         ++serial
         cancelConnect()
         connectWorker.shutdownNow()
-        yggWatchdogThread?.interrupt()
         networkCallback?.let { callback -> runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(callback) } }
         networkCallback = null
         attachmentWorker.shutdownNow()

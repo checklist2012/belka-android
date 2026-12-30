@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/gologme/log"
@@ -25,9 +26,14 @@ type Proxy struct {
 	listener net.Listener
 	cancel   context.CancelFunc
 	logFile  *os.File
+	leaf     *singlePeer
+	done     chan struct{}
+	stopOnce sync.Once
 }
 
 const maxSocksConns = 64
+
+var nodeSlot = make(chan struct{}, 1)
 
 func GenerateIdentity() []byte {
 	return []byte(`{"PrivateKey":"` + hex.EncodeToString(config.GenerateConfig().PrivateKey) + `"}`)
@@ -61,6 +67,17 @@ func StartWithLog(settings []byte, host string, port int, logPath string) (*Prox
 }
 
 func startInternal(settings []byte, host string, port int, logOut io.Writer) (*Proxy, error) {
+	select {
+	case nodeSlot <- struct{}{}:
+	default:
+		return nil, fmt.Errorf("Yggdrasil node already running")
+	}
+	started := false
+	defer func() {
+		if !started {
+			<-nodeSlot
+		}
+	}()
 	cfg := config.GenerateConfig()
 	if err := cfg.UnmarshalHJSON(settings); err != nil {
 		return nil, err
@@ -70,9 +87,7 @@ func startInternal(settings []byte, host string, port int, logOut io.Writer) (*P
 		return nil, fmt.Errorf("invalid Belka endpoint")
 	}
 	options := []core.SetupOption{core.NodeInfoPrivacy(true)}
-	for _, peer := range cfg.Peers {
-		options = append(options, core.Peer{URI: peer})
-	}
+
 	logger := log.New(logOut, "", log.LstdFlags)
 	if logOut != io.Discard {
 		// Только error/warn: info-строки ядра (статус каждого пира) росли
@@ -84,6 +99,11 @@ func startInternal(settings []byte, host string, port int, logOut io.Writer) (*P
 	}
 	node, err := core.New(cfg.Certificate, logger, options...)
 	if err != nil {
+		return nil, err
+	}
+	leaf, err := newSinglePeer(node, cfg.Peers, "", nil)
+	if err != nil {
+		node.Stop()
 		return nil, err
 	}
 	logger.Infof("node address %s", node.Address())
@@ -99,6 +119,8 @@ func startInternal(settings []byte, host string, port int, logOut io.Writer) (*P
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); leaf.run(ctx) }()
 	endpoint := net.JoinHostPort(target.String(), strconv.Itoa(port))
 	conns := make(chan struct{}, maxSocksConns)
 	go func() {
@@ -116,9 +138,11 @@ func startInternal(settings []byte, host string, port int, logOut io.Writer) (*P
 					handleSocks(c, func() (net.Conn, error) {
 						deadline, finish := context.WithTimeout(ctx, 20*time.Second)
 						defer finish()
+						gen := leaf.snapshot()
 						conn, err := stack.DialContext(deadline, "tcp", endpoint)
+						leaf.observe(gen, err)
 						if err != nil {
-							fmt.Fprintf(logOut, "socks dial %s failed: %v\n", endpoint, err)
+
 							return nil, err
 						}
 						return conn, nil
@@ -129,7 +153,8 @@ func startInternal(settings []byte, host string, port int, logOut io.Writer) (*P
 			}
 		}
 	}()
-	return &Proxy{node: node, stack: stack, listener: listener, cancel: cancel}, nil
+	started = true
+	return &Proxy{node: node, stack: stack, listener: listener, cancel: cancel, leaf: leaf, done: done}, nil
 }
 
 // Минимальный SOCKS5 вместо things-go: его SendReply на успех кладёт
@@ -235,13 +260,19 @@ func handleSocks(client net.Conn, dial func() (net.Conn, error), target netip.Ad
 
 func (p *Proxy) Port() int { return p.listener.Addr().(*net.TCPAddr).Port }
 
+func (p *Proxy) ActivePeer() string { return p.leaf.lastGood() }
+
 func (p *Proxy) Stop() {
-	p.cancel()
-	_ = p.listener.Close()
-	p.stack.Close()
-	p.node.Stop()
-	if p.logFile != nil {
-		_ = p.logFile.Close()
-		p.logFile = nil
-	}
+	p.stopOnce.Do(func() {
+		defer func() { <-nodeSlot }()
+		p.cancel()
+		_ = p.listener.Close()
+		<-p.done
+		p.stack.Close()
+		p.node.Stop()
+		if p.logFile != nil {
+			_ = p.logFile.Close()
+			p.logFile = nil
+		}
+	})
 }

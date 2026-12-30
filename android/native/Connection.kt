@@ -55,15 +55,11 @@ internal class Connection private constructor(
     @Volatile private var node: yggsocks.Proxy?,
     @Volatile private var client: OkHttpClient,
     private val cookies: SessionCookies,
-    private val yggFactory: ((Int, Boolean) -> yggsocks.Proxy)? = null,
     val yggLogPath: String = "",
     val baseUrl: String = network.url,
     private val saveRoute: (() -> Unit)? = null,
 ) : Closeable {
     @Volatile private var closed = false
-    private val recovering = java.util.concurrent.atomic.AtomicBoolean(false)
-    @Volatile private var lastRecoveryAt = 0L
-    @Volatile private var recoveryCandidate: Connection? = null
     @Volatile var lastProbeError: String? = null
         private set
     // Ygg-нода уже сошлась хотя бы раз: транспорт можно переиспользовать
@@ -94,6 +90,7 @@ internal class Connection private constructor(
                 val value = JSONObject(body)
                 val ok = value.optBoolean("belka") || value.has("users")
                 lastProbeError = if (ok) null else L10n.t(R.string.belka_str_006)
+                if (ok) markYggReady()
                 ok
             }
         } catch (error: Exception) {
@@ -188,52 +185,6 @@ internal class Connection private constructor(
     fun socket(path: String, listener: WebSocketListener): WebSocket =
         client.newWebSocket(Request.Builder().url(baseUrl + path).build(), listener)
 
-    // Перезапуск Ygg-ноды с ротацией пиров: сеть могла быть не готова в
-    // момент старта (DNS/маршрут), а свежая нода перечитывает DNS и
-    // заново набирает пиров с другого конца списка.
-    fun restartYgg(attempt: Int): Boolean {
-        val factory = yggFactory ?: return false
-        if (Thread.currentThread().isInterrupted || closed || !recovering.compareAndSet(false, true)) return false
-        try {
-            val now = android.os.SystemClock.elapsedRealtime()
-            if (yggConverged && lastRecoveryAt != 0L && now - lastRecoveryAt < 45_000) return false
-            lastRecoveryAt = now
-            val fresh = runCatching { factory(attempt, true) }.getOrNull() ?: return false
-            val trial = try {
-                Connection(network, fresh, buildClient(fresh, cookies), cookies, baseUrl = baseUrl)
-            } catch (_: Exception) {
-                fresh.stop()
-                return false
-            }
-            recoveryCandidate = trial
-            if (closed || Thread.currentThread().isInterrupted || !trial.probe()) {
-                lastProbeError = trial.lastProbeError
-                trial.close()
-                return false
-            }
-            synchronized(this) {
-                if (closed) {
-                    trial.close()
-                    return false
-                }
-                recoveryCandidate = null
-                val old = node
-                val oldClient = client
-                node = fresh
-                client = trial.client
-                markYggReady()
-                lastProbeError = null
-                oldClient.dispatcher.cancelAll()
-                oldClient.connectionPool.evictAll()
-                runCatching { old?.stop() }
-            }
-            return true
-        } finally {
-            recoveryCandidate = null
-            recovering.set(false)
-        }
-    }
-
     /**
      * Новый Connection на другой адрес ТОГО ЖЕ транспорта: та же Ygg-нода
      * и cookie-jar, новый OkHttp-клиент. Старый клиент гасится без остановки
@@ -244,7 +195,7 @@ internal class Connection private constructor(
     fun retarget(newBaseUrl: String): Connection {
         val fresh = Connection(
             network, node, buildClient(node, cookies), cookies,
-            yggFactory, yggLogPath, newBaseUrl, saveRoute,
+            yggLogPath, newBaseUrl, saveRoute,
         )
         fresh.yggConverged = yggConverged
         fresh.lastProbeError = lastProbeError
@@ -262,13 +213,11 @@ internal class Connection private constructor(
 
     fun cancelRequests() {
         client.dispatcher.cancelAll()
-        recoveryCandidate?.client?.dispatcher?.cancelAll()
     }
 
     @Synchronized override fun close() {
         if (closed) return
         closed = true
-        recoveryCandidate?.close()
         client.dispatcher.cancelAll()
         client.connectionPool.evictAll()
         node?.stop()
@@ -390,7 +339,7 @@ internal class Connection private constructor(
             val completion =
                 java.util.concurrent.ExecutorCompletionService<PeerResolution>(dnsPool)
             val resolved = arrayOfNulls<List<String>>(source.size)
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(18)
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(4)
             var resolvedHosts = 0
             var addressCount = 0
             var completed = 0
@@ -442,9 +391,9 @@ internal class Connection private constructor(
             } finally {
                 dnsPool.shutdownNow()
             }
-            val output = source.indices.flatMap { index ->
-                resolved[index] ?: listOf(source[index])
-            }.distinct()
+            val output = source.indices.map { index ->
+                resolved[index]?.firstOrNull() ?: source[index]
+            }
             if (logPath.isNotEmpty()) runCatching {
                 File(logPath).appendText(
                     "${System.currentTimeMillis()} peer bootstrap " +
@@ -501,43 +450,31 @@ internal class Connection private constructor(
             val logPath = yggLogPath(context)
             val peerSource = tlsPeers.ifEmpty { rawPeers }.distinct()
             val routePrefs = context.getSharedPreferences("belka-ygg-routes", Context.MODE_PRIVATE)
-            val routeKey = "peer-offset-" + baseUrl
-            val baseOffset = routePrefs.getInt(routeKey, 0).coerceAtLeast(0)
-            val candidateOffset = java.util.concurrent.atomic.AtomicInteger(baseOffset)
-            val factory: (Int, Boolean) -> yggsocks.Proxy = { attempt, temporary ->
-                val key = if (temporary) JSONObject(Yggsocks.generateIdentity().decodeToString()).getString("PrivateKey") else privateKey
-                val drop = if (peerSource.isEmpty()) 0 else ((baseOffset.toLong() + attempt.toLong() * 8) % peerSource.size).toInt()
-                candidateOffset.set(drop)
-                val group = (peerSource.drop(drop) + peerSource.take(drop)).take(8)
-                val peers = JSONArray(resolveYggPeers(group, ""))
-                val settings = obj(
-                    "PrivateKey" to key,
-                    "Peers" to peers, "InterfacePeers" to JSONObject(), "Listen" to JSONArray(),
-                    "MulticastInterfaces" to JSONArray(), "AllowedPublicKeys" to JSONArray(),
-                    "GroupPassword" to "", "IfName" to "none", "IfMTU" to 65535,
-                    "NodeInfoPrivacy" to true, "NodeInfo" to JSONObject(),
-                )
-                Yggsocks.start(settings.toString().toByteArray(), host, port)
-            }
-            // Старт ноды может падать на части устройств/версий Android
-            // (старый quic-go стек, DNS, гонка с сетью): пробуем несколько
-            // ротаций списка пиров, прежде чем сдаться вызывающему коду.
-            var ygg: yggsocks.Proxy? = null
-            var lastError: Exception? = null
-            for (attempt in 0..8) {
-                if (Thread.currentThread().isInterrupted) throw InterruptedException("Ygg start cancelled")
-                try {
-                    ygg = factory(attempt, false)
-                    break
-                } catch (error: Exception) {
-                    lastError = error
-                }
-            }
-            val node = ygg ?: throw (lastError ?: IOException("Ygg node failed to start"))
-            return Connection(
-                network, node, buildClient(node, cookies), cookies,
-                factory, logPath, baseUrl, { routePrefs.edit().putInt(routeKey, candidateOffset.get()).apply() },
+            val routeKey = "peer-" + baseUrl
+            val preferred = routePrefs.getString(routeKey, null)
+            val group = (listOfNotNull(preferred?.takeIf { it in peerSource }) + peerSource).distinct().take(7)
+            val resolved = resolveYggPeers(group, "")
+            val settings = obj(
+                "PrivateKey" to privateKey,
+                "Peers" to JSONArray(resolved), "InterfacePeers" to JSONObject(), "Listen" to JSONArray(),
+                "MulticastInterfaces" to JSONArray(), "AllowedPublicKeys" to JSONArray(),
+                "GroupPassword" to "", "IfName" to "none", "IfMTU" to 65535,
+                "NodeInfoPrivacy" to true, "NodeInfo" to JSONObject(),
             )
+            if (Thread.currentThread().isInterrupted) throw InterruptedException("Ygg start cancelled")
+            val node = Yggsocks.start(settings.toString().toByteArray(), host, port)
+            try {
+                if (Thread.currentThread().isInterrupted) throw InterruptedException("Ygg start cancelled")
+                return Connection(network, node, buildClient(node, cookies), cookies, logPath, baseUrl, {
+                    val index = resolved.indexOf(node.activePeer())
+                    if (index >= 0 && routePrefs.getString(routeKey, null) != group[index]) {
+                        routePrefs.edit().putString(routeKey, group[index]).apply()
+                    }
+                })
+            } catch (e: Exception) {
+                node.stop()
+                throw e
+            }
         }
     }
 }

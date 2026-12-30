@@ -102,7 +102,6 @@ internal class Calls(
     private var resumedTicket: String? = null
     private var roomVersion = 0L
     private var reconnectAttempts = 0
-    @Volatile private var lastYggRestartAt = 0L
     // Continuous per-kind byte bucket (camera 280 KB/s, screen 240 KB/s):
     // keeps Yggdrasil upload bounded when the device encodes detailed frames.
     private val videoBudgetLock = Any()
@@ -160,6 +159,7 @@ internal class Calls(
             override fun onOpen(ws: WebSocket, response: Response) = dispatch(ws) {
                 reconnectAttempts = 0
                 connected = true
+                network.markYggReady()
                 place?.let { command("voice_join", it.id, controls()) }
                 // Accept, не ушедший из-за мёртвого сокета в момент ответа: повторяем.
                 acceptRetry?.let { destination ->
@@ -269,21 +269,8 @@ internal class Calls(
         connected = false
         update("connection_lost", obj())
         reconnectAttempts += 1
-        // Если Ygg-нода умерла целиком (маршруты потеряны), переподключаться
-        // через тот же SOCKS бесполезно: каждые третьи обрывы перезапускаем
-        // ноду с ротацией пиров в фоне.
-        // Рестарт ноды не чаще раза в 45 секунд: каждые ~15 секунд убивать ей
-        // конвергенцию маршрутов нельзя (см. логи: циклы подключений без результата).
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (network.network == Network.YGG && reconnectAttempts % 3 == 0 && now - lastYggRestartAt >= 45_000) {
-            lastYggRestartAt = now
-            val rotation = reconnectAttempts / 3
-            val current = network
-            kotlin.concurrent.thread(name = "belka-call-route") {
-                if (current === network && !connected) current.restartYgg(rotation)
-            }
-        }
-        val delay = minOf(30_000L, 1000L shl minOf(reconnectAttempts - 1, 5)) + kotlin.random.Random.nextLong(500L)
+        val cap = if (network.network == Network.YGG) (if (place != null) 8000L else 15000L) else 30000L
+        val delay = minOf(cap, 1000L shl minOf(reconnectAttempts - 1, 5)) + kotlin.random.Random.nextLong(500L)
         main.postDelayed({ if (!closed && socket == null) connect() }, delay)
     }
 
